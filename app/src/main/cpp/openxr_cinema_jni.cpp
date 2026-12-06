@@ -1190,7 +1190,7 @@ void RunOpenXrLoop() {
           for (int h = 0; h < 2; ++h) {
             if (handTrackers[h] == XR_NULL_HANDLE) continue;
             XrHandJointLocationEXT jointLocs[XR_HAND_JOINT_COUNT_EXT]{};
-            XrHandJointsLocationEXT jointsResult{XR_TYPE_HAND_JOINTS_LOCATION_EXT};
+            XrHandJointLocationsEXT jointsResult{XR_TYPE_HAND_JOINT_LOCATIONS_EXT};
             jointsResult.jointCount = XR_HAND_JOINT_COUNT_EXT;
             jointsResult.jointLocations = jointLocs;
 
