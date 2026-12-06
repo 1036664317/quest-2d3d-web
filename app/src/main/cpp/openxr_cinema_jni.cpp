@@ -673,7 +673,7 @@ void RunOpenXrLoop() {
   XrInstanceCreateInfoAndroidKHR androidInstInfo{};
   androidInstInfo.type = XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR;
   androidInstInfo.applicationVM = gState.jvm;
-  androidInstInfo.applicationContext = gState.activityRef;
+  androidInstInfo.applicationActivity = gState.activityRef;
 
   XrInstanceCreateInfo instInfo{};
   instInfo.type = XR_TYPE_INSTANCE_CREATE_INFO;
