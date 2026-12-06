@@ -1,0 +1,2223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="vr-mode" content="3d-sbs">
+  <meta name="projection" content="sbs">
+  <meta name="stereo" content="sbs_left_right">
+  <title>__VIDEO_TITLE__ - 3D_SBS Quest AI 2D转3D 立体巨幕</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #000; color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #wrapper {
+      position: relative; width: 100%; height: 100%;
+      display: flex; justify-content: center; align-items: center;
+      background: #000;
+    }
+    #source-video, #gl-canvas {
+      position: fixed; top: 0; left: 0; width: 2px; height: 2px;
+      opacity: 0.001; pointer-events: none; z-index: -1;
+    }
+    #converted-3d-video {
+      width: 100%; height: 100%; object-fit: contain; background: #000;
+    }
+
+    .ui-overlay {
+      position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; align-items: center;
+      z-index: 20; max-width: 96vw;
+      background: rgba(14, 16, 22, 0.88); padding: 10px 16px; border-radius: 20px;
+      backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.75);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .ui-hidden {
+      opacity: 0; pointer-events: none;
+    }
+
+    button {
+      padding: 8px 14px; background: linear-gradient(135deg, #0066ff, #00c8ff);
+      color: #fff; border: none; border-radius: 16px; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: transform 0.15s ease, filter 0.15s ease; outline: none;
+      display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+    }
+    button:hover { transform: scale(1.03); filter: brightness(1.12); }
+    button.xr-btn { background: linear-gradient(135deg, #7c3aed, #00c8ff); }
+    button.icon-btn {
+      padding: 6px 11px; background: rgba(255, 255, 255, 0.14);
+      border-radius: 12px; font-size: 12px;
+    }
+
+    .ctrl-group {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 12px; color: #d6deeb; white-space: nowrap;
+    }
+    select {
+      background: rgba(255, 255, 255, 0.12); color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 10px;
+      padding: 5px 8px; font-size: 12px; outline: none; cursor: pointer;
+    }
+    select option { background: #141820; color: #fff; }
+    input[type=range] { accent-color: #00d2ff; width: 84px; cursor: pointer; }
+    input[type=checkbox] { accent-color: #00d2ff; width: 15px; height: 15px; cursor: pointer; }
+
+    #status-pill {
+      font-size: 11px; padding: 4px 10px; border-radius: 12px;
+      background: rgba(0, 210, 255, 0.15); border: 1px solid rgba(0, 210, 255, 0.35);
+      color: #8ce8ff; white-space: nowrap;
+    }
+
+    .bottom-bar {
+      position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+      width: min(92vw, 760px); z-index: 20;
+      display: flex; align-items: center; gap: 10px;
+      background: rgba(14, 16, 22, 0.86); padding: 8px 14px; border-radius: 16px;
+      backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.14);
+      transition: opacity 0.25s ease;
+    }
+    #seek-slider { flex: 1; width: auto; min-width: 100px; }
+    #time-label { font-size: 12px; color: #cfd8e3; min-width: 92px; text-align: center; font-variant-numeric: tabular-nums; }
+
+    .swipe-rail {
+      position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+      z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 10px;
+      background: rgba(14, 16, 22, 0.84); padding: 10px 8px; border-radius: 22px;
+      backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.16);
+      transition: opacity 0.25s ease;
+    }
+    .swipe-btn {
+      width: 56px; height: 56px; padding: 0; border-radius: 50%;
+      justify-content: center; font-size: 20px;
+      background: rgba(255, 255, 255, 0.14);
+    }
+    .swipe-btn:hover { background: linear-gradient(135deg, #0066ff, #00c8ff); }
+    .index-pill {
+      font-size: 11px; color: #9ee8ff; font-variant-numeric: tabular-nums;
+      padding: 2px 6px; border-radius: 8px; background: rgba(0, 210, 255, 0.14);
+    }
+    #video-title-bar {
+      position: absolute; bottom: 66px; left: 50%; transform: translateX(-50%);
+      max-width: min(86vw, 720px); z-index: 19;
+      padding: 4px 12px; border-radius: 10px;
+      background: rgba(10, 12, 18, 0.72); color: #e2e8f0;
+      font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      pointer-events: none; transition: opacity 0.25s ease;
+    }
+
+    #start-mask {
+      position: absolute; inset: 0;
+      background: radial-gradient(circle at center, rgba(16, 22, 34, 0.92), rgba(0, 0, 0, 0.96));
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+      z-index: 30; cursor: pointer; gap: 14px; text-align: center; padding: 24px;
+    }
+    .big-play {
+      width: 88px; height: 88px; border-radius: 50%;
+      background: linear-gradient(135deg, #0066ff, #00d2ff);
+      display: flex; justify-content: center; align-items: center; font-size: 36px;
+      box-shadow: 0 4px 28px rgba(0, 140, 255, 0.75);
+    }
+    .mask-title { font-size: 20px; font-weight: 700; color: #fff; }
+    .mask-sub { font-size: 13px; color: #b8c4d4; max-width: 560px; line-height: 1.6; }
+
+    #toast {
+      position: absolute; top: 82px; left: 50%; transform: translateX(-50%);
+      z-index: 40; padding: 9px 16px; border-radius: 14px;
+      background: rgba(20, 24, 34, 0.94); border: 1px solid rgba(0, 210, 255, 0.45);
+      color: #fff; font-size: 13px; display: none; max-width: 88vw; text-align: center;
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+</head>
+<body>
+  <div id="wrapper">
+    <video id="source-video" playsinline crossorigin="anonymous"></video>
+    <canvas id="gl-canvas" width="1920" height="1080"></canvas>
+    <video id="converted-3d-video" muted playsinline crossorigin="anonymous" data-stereo-mode="sbs" data-projection="3d_sbs"></video>
+
+    <div id="start-mask" onclick="userStart3DStream()">
+      <div class="big-play">&#9654;</div>
+      <div class="mask-title">点击开启 AI 2D转3D 真实立体视差</div>
+      <div class="mask-sub">
+        自动启用 60fps 多线索光学景深 + Depth Anything V2 AI 神经网络深度估计，<br>
+        配合 Z-Buffer 立体网格投影，支持 Quest 原生 3D 全屏与 WebXR 曲面巨幕
+      </div>
+    </div>
+
+    <div id="top-ui" class="ui-overlay">
+      <button onclick="requestConverted3DFullscreen()">3D 原生全屏</button>
+      <button class="xr-btn" onclick="enterWebXRCinema()">WebXR 真3D巨幕</button>
+
+      <div class="ctrl-group">
+        <label for="engine-mode">深度:</label>
+        <select id="engine-mode" onchange="onEngineModeChange(this.value)">
+          <option value="auto" selected>AI 深度 (WASM 后台·推荐)</option>
+          <option value="webgpu">AI 深度 (WebGPU·仅PC)</option>
+          <option value="optical">仅光学深度 (60fps 零占用)</option>
+        </select>
+      </div>
+
+      <div class="ctrl-group">
+        <label for="ai-preset">AI画质:</label>
+        <select id="ai-preset" onchange="onAiPresetChange(this.value)">
+          <option value="168" selected>极速 (168·推荐)</option>
+          <option value="224">均衡 (224)</option>
+          <option value="280">精细 (280)</option>
+        </select>
+      </div>
+
+      <div class="ctrl-group">
+        <label for="output-quality">画质:</label>
+        <select id="output-quality" onchange="onOutputQualityChange(this.value)">
+          <option value="1080p" selected>1080p 高清</option>
+          <option value="720p">720p 流畅</option>
+        </select>
+      </div>
+
+      <div class="ctrl-group">
+        <label for="output-format">输出:</label>
+        <select id="output-format" onchange="onOutputFormatChange(this.value)">
+          <option value="half_sbs" selected>Half-SBS (Quest原生)</option>
+          <option value="full_sbs">Full-SBS (全宽超清)</option>
+          <option value="anaglyph">红蓝 3D 预览</option>
+          <option value="depth_debug">深度图调试</option>
+        </select>
+      </div>
+
+      <div class="ctrl-group">
+        <label for="parallax">3D强度:<span id="parallax-val">14</span></label>
+        <input type="range" id="parallax" min="0" max="35" value="14" oninput="updateParallax(this.value)">
+      </div>
+
+      <div class="ctrl-group">
+        <label for="convergence">聚焦面:<span id="conv-val">72</span></label>
+        <input type="range" id="convergence" min="20" max="95" value="72" oninput="updateConvergence(this.value)">
+      </div>
+
+      <div class="ctrl-group">
+        <label for="depth-contrast">立体度:<span id="contrast-val">110</span></label>
+        <input type="range" id="depth-contrast" min="50" max="180" value="110" oninput="updateDepthContrast(this.value)">
+      </div>
+
+      <label class="ctrl-group" style="cursor:pointer;">
+        <input type="checkbox" id="swap-eyes" onchange="updateSwapEyes(this.checked)"> 左右互换
+      </label>
+
+      <span id="status-pill">光学 60fps · 等待播放</span>
+    </div>
+
+    <div id="video-title-bar">__VIDEO_TITLE__</div>
+
+    <div id="swipe-rail" class="swipe-rail">
+      <button class="swipe-btn" onclick="switchVideoByDelta(-1)" title="上一个视频">&#9650;</button>
+      <span id="index-pill" class="index-pill">1 / 1</span>
+      <button class="swipe-btn" onclick="switchVideoByDelta(1)" title="下一个视频">&#9660;</button>
+    </div>
+
+    <div id="bottom-ui" class="bottom-bar">
+      <button class="icon-btn" id="play-btn" onclick="togglePlayPause()">暂停</button>
+      <button class="icon-btn" onclick="seekRelative(-10)">-10s</button>
+      <button class="icon-btn" onclick="seekRelative(10)">+10s</button>
+      <input type="range" id="seek-slider" min="0" max="1000" value="0" oninput="onSeekInput(this.value)" onchange="onSeekCommit(this.value)">
+      <span id="time-label">00:00 / 00:00</span>
+      <label class="ctrl-group" style="cursor:pointer;">
+        <input type="checkbox" id="auto-next" checked onchange="onAutoNextChange(this.checked)"> 连播
+      </label>
+      <button class="icon-btn" id="mute-btn" onclick="toggleMute()">静音</button>
+    </div>
+
+    <div id="toast"></div>
+  </div>
+
+  <script>
+    const urlParams = new URLSearchParams(window.location.search);
+    let currentKey = urlParams.get('key') || '';
+    let currentRawSrc = urlParams.get('video') || '';
+    let currentMimeType = urlParams.get('mime') || '';
+    let currentProxySrc = '/video_stream_3D_SBS.mp4?key=' + encodeURIComponent(currentKey);
+    let currentVideoTitle = (urlParams.get('title') || 'Quest 3D 视频').replace(/\s*_3D_SBS\s*$/i, '');
+    const initialCvParam = urlParams.get('cv');
+    let lastAppliedCommandVersion = (initialCvParam !== null && initialCvParam !== '') ? (parseInt(initialCvParam, 10) || 0) : -1;
+    let isPollingRemote = false;
+    let remotePollTimer = null;
+
+    const wrapperEl = document.getElementById('wrapper');
+    const sourceVideo = document.getElementById('source-video');
+    const convertedVideo = document.getElementById('converted-3d-video');
+    const canvas = document.getElementById('gl-canvas');
+    const topUi = document.getElementById('top-ui');
+    const bottomUi = document.getElementById('bottom-ui');
+    const swipeRail = document.getElementById('swipe-rail');
+    const videoTitleBar = document.getElementById('video-title-bar');
+    const indexPill = document.getElementById('index-pill');
+    const statusPill = document.getElementById('status-pill');
+    const seekSlider = document.getElementById('seek-slider');
+    const timeLabel = document.getElementById('time-label');
+    const playBtn = document.getElementById('play-btn');
+    const muteBtn = document.getElementById('mute-btn');
+    const toastEl = document.getElementById('toast');
+
+    let hlsInstance = null;
+    let playlistIndex = 0;
+    let playlistTotal = 1;
+    let playlistCanLoadMore = false;
+    let isSwitchingVideo = false;
+    let autoNext = true;
+
+    let depthScale = 0.014;
+    let convergencePoint = 0.72;
+    let depthContrast = 1.10;
+    let swapEyes = false;
+    let engineMode = 'auto';
+    let aiMaxDim = 168;
+    let outputFormat = 'half_sbs';
+    let outputQuality = '1080p';
+
+    let isStreamCaptured = false;
+    let isSeekingByUser = false;
+    let hideUiTimer = null;
+    let toastTimer = null;
+    let lastRenderedVideoTime = -1;
+    let paramsDirty = true;
+    let aiDepthDirty = false;
+
+    // WebGL & Pipeline state
+    let gl = null;
+    let isWebGL2 = false;
+    let supportsVertexTex = false;
+
+    let videoTexture = null;
+    let aiDepthTexture = null;
+    let aiDepthReady = false;
+    let aiLastFrameTime = 0;
+
+    let quadVbo = null;
+    let meshVbo = null;
+    let meshIbo = null;
+    let meshIndexCount = 0;
+    const MESH_COLS = 120;
+    const MESH_ROWS = 68;
+
+    let fboOpticalRaw = null;
+    let fboBlurH = null;
+    let fboBlurV = null;
+    let fboRefined = null;
+    const OPT_W = 160;
+    const OPT_H = 90;
+    const REF_W = 256;
+    const REF_H = 144;
+
+    let progOpticalRaw = null;
+    let progBlur = null;
+    let progRefine = null;
+    let progMesh = null;
+    let progRayMarch = null;
+    let progDebugDepth = null;
+    let progXrMesh = null;
+    const progMeta = {};
+
+    // WebXR state
+    let xrSession = null;
+    let xrRefSpace = null;
+    let xrIsFloorSpace = false;
+    let xrLastStickSwitchMs = 0;
+    let xrPrevTriggerPressed = false;
+
+    // AI Depth state
+    let aiSession = null;
+    let aiInputName = 'pixel_values';
+    let aiOutputName = 'predicted_depth';
+    let aiInputIsFp16 = false;
+    let aiProviderName = '';
+    let aiRunning = false;
+    let aiInitStarted = false;
+    let aiFailed = false;
+    let aiStatusText = 'AI 待启动';
+    let aiFps = 0;
+    let aiForceSquare = false;
+    let aiSessionGen = 0;
+    let activeAiBackend = '';
+    let ortScriptLoaded = false;
+    let ortWasmBase = '';
+
+    const prepCanvas = document.createElement('canvas');
+    const prepCtx = prepCanvas.getContext('2d', { willReadFrequently: true });
+    let prepInW = 0;
+    let prepInH = 0;
+    let inputBufferF32 = null;
+    let inputBufferU16 = null;
+    let prevLumaThumb = null;
+    let emaDepthBuf = null;
+    let emaUint8Out = null;
+    let smoothMin = 0.0;
+    let smoothMax = 1.0;
+    let hasSmoothRange = false;
+
+    function showToast(msg, ms) {
+      toastEl.textContent = msg;
+      toastEl.style.display = 'block';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastEl.style.display = 'none'; }, ms || 3500);
+    }
+
+    function updateStatusPill() {
+      if (engineMode === 'optical') {
+        statusPill.textContent = '光学 60fps (低延迟模式)';
+        return;
+      }
+      if (aiSession && aiDepthReady) {
+        statusPill.textContent = 'AI 深度 (' + aiProviderName + ' · ' + aiFps.toFixed(0) + 'fps)';
+      } else {
+        statusPill.textContent = '光学 60fps · ' + aiStatusText;
+      }
+    }
+
+    function updatePlaylistBadge() {
+      const idxText = (playlistIndex + 1) + ' / ' + Math.max(1, playlistTotal) + (playlistCanLoadMore ? '+' : '');
+      indexPill.textContent = idxText;
+    }
+
+    function resetHideUiTimer() {
+      topUi.classList.remove('ui-hidden');
+      bottomUi.classList.remove('ui-hidden');
+      swipeRail.classList.remove('ui-hidden');
+      videoTitleBar.classList.remove('ui-hidden');
+      clearTimeout(hideUiTimer);
+      hideUiTimer = setTimeout(() => {
+        if (!sourceVideo.paused) {
+          topUi.classList.add('ui-hidden');
+          bottomUi.classList.add('ui-hidden');
+          swipeRail.classList.add('ui-hidden');
+          videoTitleBar.classList.add('ui-hidden');
+        }
+      }, 6000);
+    }
+
+    ['pointermove', 'pointerdown', 'touchstart', 'keydown'].forEach(evt => {
+      window.addEventListener(evt, resetHideUiTimer, { passive: true });
+    });
+
+    function loadVideoStream(proxyUrl, rawUrl, mimeType, title, shouldAutoPlay) {
+      currentProxySrc = proxyUrl;
+      currentRawSrc = rawUrl || '';
+      if (title) {
+        currentVideoTitle = title;
+        videoTitleBar.textContent = title;
+        document.title = title + ' _3D_SBS - Quest AI 2D转3D';
+      }
+
+      if (hlsInstance) {
+        try { hlsInstance.destroy(); } catch (_) {}
+        hlsInstance = null;
+      }
+
+      lastRenderedVideoTime = -1;
+      hasSmoothRange = false;
+      emaDepthBuf = null;
+      prevLumaThumb = null;
+      paramsDirty = true;
+      seekSlider.value = 0;
+      timeLabel.textContent = '00:00 / 00:00';
+
+      const lowerRaw = currentRawSrc.toLowerCase();
+      const lowerProxy = currentProxySrc.toLowerCase();
+      const lowerMime = (mimeType || '').toLowerCase();
+      const looksLikeHls = lowerMime.includes('mpegurl') || lowerRaw.includes('.m3u8') || lowerRaw.includes('mpegurl') || lowerProxy.includes('.m3u8');
+
+      if (typeof Hls !== 'undefined' && Hls.isSupported() && looksLikeHls) {
+        const hls = new Hls({ maxBufferLength: 30, enableWorker: true });
+        hlsInstance = hls;
+        hls.loadSource(currentProxySrc);
+        hls.attachMedia(sourceVideo);
+        hls.on(Hls.Events.ERROR, (_, data) => {
+          if (data.fatal) {
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
+            else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+          }
+        });
+      } else {
+        sourceVideo.src = currentProxySrc;
+      }
+
+      if (shouldAutoPlay) {
+        sourceVideo.play().catch(() => {});
+        if (convertedVideo.srcObject && convertedVideo.paused) {
+          convertedVideo.play().catch(() => {});
+        }
+      }
+    }
+
+    async function fetchPlaylistMeta() {
+      try {
+        const resp = await fetch('/api/playlist');
+        if (!resp.ok) return;
+        const data = await resp.json();
+        playlistIndex = data.currentIndex || 0;
+        playlistTotal = Math.max(1, data.total || 1);
+        playlistCanLoadMore = !!data.canLoadMore;
+        if (lastAppliedCommandVersion < 0 && typeof data.commandVersion === 'number') {
+          lastAppliedCommandVersion = data.commandVersion;
+        }
+        updatePlaylistBadge();
+      } catch (_) {}
+    }
+
+    async function switchToIndex(targetIdx) {
+      if (isSwitchingVideo) return;
+      if (targetIdx < 0) {
+        showToast('已经是第一个视频了', 1800);
+        return;
+      }
+      if (targetIdx >= playlistTotal && !playlistCanLoadMore) {
+        showToast('已经是最后一个视频了', 1800);
+        return;
+      }
+      isSwitchingVideo = true;
+      showToast('正在加载第 ' + (targetIdx + 1) + ' 个视频...', 2500);
+      try {
+        const resp = await fetch('/api/video?index=' + targetIdx);
+        const data = await resp.json();
+        if (!resp.ok) {
+          showToast(data.error || '切换视频失败', 2200);
+          return;
+        }
+        if (typeof data.commandVersion === 'number') {
+          lastAppliedCommandVersion = Math.max(lastAppliedCommandVersion, data.commandVersion);
+        }
+        playlistIndex = data.index;
+        playlistTotal = Math.max(1, data.total || 1);
+        playlistCanLoadMore = !!data.canLoadMore;
+        currentKey = data.key || currentKey;
+        updatePlaylistBadge();
+        loadVideoStream(data.proxyUrl, data.rawUrl, data.mimeType, data.title, true);
+        showToast('已切换 (' + (playlistIndex + 1) + '/' + playlistTotal + '): ' + (data.title || ''), 2200);
+      } catch (err) {
+        showToast('切换视频网络异常: ' + err.message, 2500);
+      } finally {
+        isSwitchingVideo = false;
+      }
+    }
+
+    function switchVideoByDelta(delta) {
+      switchToIndex(playlistIndex + delta);
+    }
+
+    async function pollRemoteCommand() {
+      if (isPollingRemote || isSwitchingVideo) return;
+      isPollingRemote = true;
+      try {
+        const qVer = Math.max(0, lastAppliedCommandVersion);
+        const resp = await fetch('/api/remote_state?v=' + qVer, { cache: 'no-store' });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (lastAppliedCommandVersion < 0) {
+          lastAppliedCommandVersion = (typeof data.commandVersion === 'number') ? data.commandVersion : 0;
+          if (typeof data.currentIndex === 'number') playlistIndex = data.currentIndex;
+          if (typeof data.total === 'number' && data.total > 0) playlistTotal = data.total;
+          playlistCanLoadMore = !!data.canLoadMore;
+          updatePlaylistBadge();
+          return;
+        }
+        if (data.video && typeof data.commandVersion === 'number' && data.commandVersion > lastAppliedCommandVersion) {
+          lastAppliedCommandVersion = data.commandVersion;
+          const v = data.video;
+          playlistIndex = (typeof v.index === 'number') ? v.index : playlistIndex;
+          playlistTotal = Math.max(1, v.total || data.total || 1);
+          playlistCanLoadMore = (v.canLoadMore !== undefined) ? !!v.canLoadMore : !!data.canLoadMore;
+          currentKey = v.key || currentKey;
+          updatePlaylistBadge();
+          const startMaskEl = document.getElementById('start-mask');
+          const alreadyStarted = (startMaskEl && startMaskEl.style.display === 'none') || !sourceVideo.paused || !!xrSession;
+          loadVideoStream(v.proxyUrl, v.rawUrl, v.mimeType, v.title, alreadyStarted);
+          showToast('App 已联动切换 (' + (playlistIndex + 1) + '/' + playlistTotal + '): ' + (v.title || ''), 2600);
+        }
+      } catch (_) {
+      } finally {
+        isPollingRemote = false;
+      }
+    }
+
+    function startRemoteSyncPolling() {
+      if (remotePollTimer) clearInterval(remotePollTimer);
+      pollRemoteCommand();
+      remotePollTimer = setInterval(pollRemoteCommand, 800);
+    }
+
+    function notifyRemoteDisconnect() {
+      try {
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon('/api/remote_disconnect');
+        } else {
+          fetch('/api/remote_disconnect', { method: 'POST', keepalive: true }).catch(() => {});
+        }
+      } catch (_) {}
+    }
+
+    window.addEventListener('pagehide', notifyRemoteDisconnect);
+    window.addEventListener('beforeunload', notifyRemoteDisconnect);
+
+    function initVideoSource() {
+      videoTitleBar.textContent = currentVideoTitle;
+      loadVideoStream(currentProxySrc, currentRawSrc, currentMimeType, currentVideoTitle, false);
+      fetchPlaylistMeta();
+      startRemoteSyncPolling();
+
+      sourceVideo.addEventListener('play', () => {
+        playBtn.textContent = '暂停';
+        if (convertedVideo.srcObject && convertedVideo.paused) {
+          convertedVideo.play().catch(() => {});
+        }
+        resetHideUiTimer();
+      });
+      sourceVideo.addEventListener('pause', () => {
+        playBtn.textContent = '播放';
+        topUi.classList.remove('ui-hidden');
+        bottomUi.classList.remove('ui-hidden');
+        swipeRail.classList.remove('ui-hidden');
+        videoTitleBar.classList.remove('ui-hidden');
+      });
+      sourceVideo.addEventListener('ended', () => {
+        if (autoNext && (playlistIndex + 1 < playlistTotal || playlistCanLoadMore)) {
+          switchVideoByDelta(1);
+        } else {
+          sourceVideo.currentTime = 0;
+          sourceVideo.play().catch(() => {});
+        }
+      });
+      sourceVideo.addEventListener('timeupdate', updatePlaybackUi);
+      sourceVideo.addEventListener('loadedmetadata', () => {
+        resizeOutputCanvas();
+        updatePlaybackUi();
+        paramsDirty = true;
+      });
+
+      // Keep sourceVideo synced if user presses native controls on convertedVideo
+      convertedVideo.muted = true;
+      convertedVideo.volume = 0;
+      convertedVideo.addEventListener('play', () => {
+        if (sourceVideo.paused) sourceVideo.play().catch(() => {});
+      });
+      convertedVideo.addEventListener('pause', () => {
+        if (!sourceVideo.paused) sourceVideo.pause();
+      });
+    }
+
+    // 上下滑动手势 / 滚轮 / 键盘切集
+    let swipeStartX = 0;
+    let swipeStartY = 0;
+    let swipeActive = false;
+
+    function isUiTarget(el) {
+      return !!(el && el.closest && el.closest('button, input, select, label, .ui-overlay, .bottom-bar, .swipe-rail, #start-mask'));
+    }
+
+    wrapperEl.addEventListener('pointerdown', e => {
+      if (isUiTarget(e.target)) return;
+      swipeActive = true;
+      swipeStartX = e.clientX;
+      swipeStartY = e.clientY;
+    }, { passive: true });
+
+    wrapperEl.addEventListener('pointerup', e => {
+      if (!swipeActive) return;
+      swipeActive = false;
+      const dx = e.clientX - swipeStartX;
+      const dy = e.clientY - swipeStartY;
+      if (Math.abs(dy) > 65 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+        if (dy < 0) switchVideoByDelta(1);
+        else switchVideoByDelta(-1);
+      }
+    }, { passive: true });
+
+    let wheelCooldownMs = 0;
+    window.addEventListener('wheel', e => {
+      if (isUiTarget(e.target)) return;
+      const now = performance.now();
+      if (now - wheelCooldownMs < 450) return;
+      if (Math.abs(e.deltaY) > 30) {
+        wheelCooldownMs = now;
+        if (e.deltaY > 0) switchVideoByDelta(1);
+        else switchVideoByDelta(-1);
+      }
+    }, { passive: true });
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === 'j') {
+        switchVideoByDelta(1);
+      } else if (e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'k') {
+        switchVideoByDelta(-1);
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        togglePlayPause();
+      }
+    });
+
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) return '00:00';
+      const total = Math.floor(sec);
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      const pad = n => (n < 10 ? '0' + n : '' + n);
+      return h > 0 ? (h + ':' + pad(m) + ':' + pad(s)) : (pad(m) + ':' + pad(s));
+    }
+
+    function updatePlaybackUi() {
+      const cur = sourceVideo.currentTime || 0;
+      const dur = sourceVideo.duration || 0;
+      if (!isSeekingByUser && dur > 0) {
+        seekSlider.value = Math.round((cur / dur) * 1000);
+      }
+      timeLabel.textContent = formatTime(cur) + ' / ' + formatTime(dur);
+    }
+
+    function togglePlayPause() {
+      if (sourceVideo.paused) {
+        sourceVideo.play().catch(() => {});
+      } else {
+        sourceVideo.pause();
+      }
+    }
+
+    function seekRelative(delta) {
+      if (!isFinite(sourceVideo.duration)) return;
+      sourceVideo.currentTime = Math.max(0, Math.min(sourceVideo.duration, sourceVideo.currentTime + delta));
+    }
+
+    function onSeekInput(val) {
+      isSeekingByUser = true;
+      if (isFinite(sourceVideo.duration)) {
+        const previewSec = (val / 1000) * sourceVideo.duration;
+        timeLabel.textContent = formatTime(previewSec) + ' / ' + formatTime(sourceVideo.duration);
+      }
+    }
+
+    function onSeekCommit(val) {
+      isSeekingByUser = false;
+      if (isFinite(sourceVideo.duration)) {
+        sourceVideo.currentTime = (val / 1000) * sourceVideo.duration;
+      }
+    }
+
+    function toggleMute() {
+      sourceVideo.muted = !sourceVideo.muted;
+      muteBtn.textContent = sourceVideo.muted ? '取消静音' : '静音';
+    }
+
+    let saveSettingsTimer = null;
+
+    function collectCurrentSettings() {
+      return {
+        parallax: Math.round(depthScale * 1000),
+        convergence: Math.round(convergencePoint * 100),
+        depthContrast: Math.round(depthContrast * 100),
+        swapEyes: !!swapEyes,
+        engineMode: engineMode,
+        aiMaxDim: aiMaxDim,
+        outputFormat: outputFormat,
+        outputQuality: outputQuality,
+        autoNext: !!autoNext
+      };
+    }
+
+    function applySettingsObject(cfg) {
+      if (!cfg || typeof cfg !== 'object') return;
+      if (typeof cfg.parallax === 'number') {
+        const p = Math.max(0, Math.min(35, Math.round(cfg.parallax)));
+        document.getElementById('parallax').value = p;
+        document.getElementById('parallax-val').textContent = p;
+        depthScale = p / 1000.0;
+      }
+      if (typeof cfg.convergence === 'number') {
+        const c = Math.max(20, Math.min(95, Math.round(cfg.convergence)));
+        document.getElementById('convergence').value = c;
+        document.getElementById('conv-val').textContent = c;
+        convergencePoint = c / 100.0;
+      }
+      if (typeof cfg.depthContrast === 'number') {
+        const dc = Math.max(50, Math.min(180, Math.round(cfg.depthContrast)));
+        document.getElementById('depth-contrast').value = dc;
+        document.getElementById('contrast-val').textContent = dc;
+        depthContrast = dc / 100.0;
+      }
+      if (typeof cfg.swapEyes === 'boolean') {
+        swapEyes = cfg.swapEyes;
+        document.getElementById('swap-eyes').checked = swapEyes;
+      }
+      if (cfg.engineMode === 'auto' || cfg.engineMode === 'webgpu' || cfg.engineMode === 'optical') {
+        engineMode = cfg.engineMode;
+        document.getElementById('engine-mode').value = engineMode;
+        updateStatusPill();
+      }
+      if ([168, 224, 280, 364].includes(cfg.aiMaxDim)) {
+        aiMaxDim = (cfg.aiMaxDim === 364) ? 280 : cfg.aiMaxDim;
+        document.getElementById('ai-preset').value = String(aiMaxDim);
+        prepInW = 0;
+        prepInH = 0;
+      }
+      if (cfg.outputQuality === '1080p' || cfg.outputQuality === '720p') {
+        outputQuality = cfg.outputQuality;
+        document.getElementById('output-quality').value = outputQuality;
+      }
+      if (['half_sbs', 'full_sbs', 'anaglyph', 'depth_debug'].includes(cfg.outputFormat)) {
+        outputFormat = cfg.outputFormat;
+        document.getElementById('output-format').value = outputFormat;
+      }
+      resizeOutputCanvas();
+      if (typeof cfg.autoNext === 'boolean') {
+        autoNext = cfg.autoNext;
+        document.getElementById('auto-next').checked = autoNext;
+      }
+      paramsDirty = true;
+    }
+
+    function saveSettings() {
+      const cfg = collectCurrentSettings();
+      try {
+        localStorage.setItem('vr3d_settings_v1', JSON.stringify(cfg));
+      } catch (_) {}
+
+      clearTimeout(saveSettingsTimer);
+      saveSettingsTimer = setTimeout(() => {
+        const qs = new URLSearchParams({
+          parallax: String(cfg.parallax),
+          convergence: String(cfg.convergence),
+          depthContrast: String(cfg.depthContrast),
+          swapEyes: cfg.swapEyes ? '1' : '0',
+          engineMode: cfg.engineMode,
+          aiMaxDim: String(cfg.aiMaxDim),
+          outputFormat: cfg.outputFormat,
+          outputQuality: cfg.outputQuality,
+          autoNext: cfg.autoNext ? '1' : '0'
+        }).toString();
+        fetch('/api/settings/save?' + qs).catch(() => {});
+      }, 250);
+    }
+
+    async function loadSavedSettings() {
+      try {
+        const localRaw = localStorage.getItem('vr3d_settings_v1');
+        if (localRaw) applySettingsObject(JSON.parse(localRaw));
+      } catch (_) {}
+      try {
+        const resp = await fetch('/api/settings');
+        if (resp.ok) {
+          const remoteCfg = await resp.json();
+          applySettingsObject(remoteCfg);
+          try {
+            localStorage.setItem('vr3d_settings_v1', JSON.stringify(collectCurrentSettings()));
+          } catch (_) {}
+        }
+      } catch (_) {}
+    }
+
+    function updateParallax(val) {
+      document.getElementById('parallax-val').textContent = val;
+      depthScale = val / 1000.0;
+      paramsDirty = true;
+      saveSettings();
+    }
+
+    function updateConvergence(val) {
+      document.getElementById('conv-val').textContent = val;
+      convergencePoint = val / 100.0;
+      paramsDirty = true;
+      saveSettings();
+    }
+
+    function updateDepthContrast(val) {
+      document.getElementById('contrast-val').textContent = val;
+      depthContrast = val / 100.0;
+      paramsDirty = true;
+      saveSettings();
+    }
+
+    function updateSwapEyes(checked) {
+      swapEyes = !!checked;
+      paramsDirty = true;
+      saveSettings();
+    }
+
+    function onEngineModeChange(val) {
+      engineMode = val;
+      paramsDirty = true;
+      if (engineMode === 'auto' || engineMode === 'webgpu') {
+        const targetBackend = (engineMode === 'webgpu') ? 'webgpu' : 'wasm';
+        if ((!aiInitStarted && !aiFailed) || (activeAiBackend && activeAiBackend !== targetBackend)) {
+          startAiDepthEngine(targetBackend);
+        }
+      }
+      updateStatusPill();
+      saveSettings();
+    }
+
+    function onAiPresetChange(val) {
+      aiMaxDim = parseInt(val, 10) || 168;
+      prepInW = 0;
+      prepInH = 0;
+      paramsDirty = true;
+      saveSettings();
+    }
+
+    function onOutputQualityChange(val) {
+      outputQuality = (val === '720p') ? '720p' : '1080p';
+      resizeOutputCanvas();
+      paramsDirty = true;
+      saveSettings();
+    }
+
+    function onOutputFormatChange(val) {
+      outputFormat = val;
+      resizeOutputCanvas();
+      paramsDirty = true;
+      saveSettings();
+    }
+
+    function onAutoNextChange(checked) {
+      autoNext = !!checked;
+      saveSettings();
+    }
+
+    function resizeOutputCanvas() {
+      if (!canvas) return;
+      const vw = sourceVideo.videoWidth || 1920;
+      const vh = sourceVideo.videoHeight || 1080;
+      let targetW = 1920;
+      let targetH = 1080;
+      if (outputFormat === 'full_sbs') {
+        const eyeW = (outputQuality === '1080p')
+          ? (Math.max(640, Math.min(1280, vw)) & ~1)
+          : (Math.max(640, Math.min(960, vw)) & ~1);
+        const eyeH = (outputQuality === '1080p')
+          ? (Math.max(540, Math.min(1080, vh)) & ~1)
+          : (Math.max(360, Math.min(720, vh)) & ~1);
+        targetW = eyeW * 2;
+        targetH = eyeH;
+      } else if (outputQuality === '1080p') {
+        targetW = 1920;
+        targetH = 1080;
+      } else {
+        targetW = 1280;
+        targetH = 720;
+      }
+      if (canvas.width === targetW && canvas.height === targetH) {
+        return;
+      }
+      canvas.width = targetW;
+      canvas.height = targetH;
+      paramsDirty = true;
+      if (isStreamCaptured) {
+        setupStreamToVideo(true);
+      }
+    }
+
+    // ================= WebGL Shader Compilation & FBO Helpers =================
+
+    const PREC = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
+
+    const VS_QUAD = `
+      attribute vec2 aPosition;
+      varying vec2 vTexCoord;
+      void main() {
+        vTexCoord = aPosition * 0.5 + 0.5;
+        gl_Position = vec4(aPosition, 0.0, 1.0);
+      }
+    `;
+
+    // Pass 1A: Multi-Cue Optical Depth (Focus/Sharpness + Vertical Perspective + Saliency + Warmth, NO raw white inversion)
+    const FS_OPTICAL_RAW = PREC + `
+      uniform sampler2D uVideoTex;
+      uniform vec2 uTexel;
+      varying vec2 vTexCoord;
+
+      float getLuma(vec3 c) {
+        return dot(c, vec3(0.299, 0.587, 0.114));
+      }
+
+      void main() {
+        vec3 c0 = texture2D(uVideoTex, vTexCoord).rgb;
+
+        // 1. Focus / Sharpness cue (Sobel edge energy: sharp subject = near, bokeh = far)
+        float lTL = getLuma(texture2D(uVideoTex, vTexCoord + vec2(-uTexel.x, -uTexel.y)).rgb);
+        float lTC = getLuma(texture2D(uVideoTex, vTexCoord + vec2(0.0, -uTexel.y)).rgb);
+        float lTR = getLuma(texture2D(uVideoTex, vTexCoord + vec2(uTexel.x, -uTexel.y)).rgb);
+        float lML = getLuma(texture2D(uVideoTex, vTexCoord + vec2(-uTexel.x, 0.0)).rgb);
+        float lMR = getLuma(texture2D(uVideoTex, vTexCoord + vec2(uTexel.x, 0.0)).rgb);
+        float lBL = getLuma(texture2D(uVideoTex, vTexCoord + vec2(-uTexel.x, uTexel.y)).rgb);
+        float lBC = getLuma(texture2D(uVideoTex, vTexCoord + vec2(0.0, uTexel.y)).rgb);
+        float lBR = getLuma(texture2D(uVideoTex, vTexCoord + vec2(uTexel.x, uTexel.y)).rgb);
+
+        float gx = -lTL - 2.0 * lML - lBL + lTR + 2.0 * lMR + lBR;
+        float gy = -lTL - 2.0 * lTC - lTR + lBL + 2.0 * lBC + lBR;
+        float sharpness = clamp(sqrt(gx * gx + gy * gy) * 1.45, 0.0, 1.0);
+
+        // 2. Vertical ground-plane perspective prior (vTexCoord.y = 0 top, 1 bottom)
+        float verticalPrior = smoothstep(0.05, 0.98, vTexCoord.y);
+
+        // 3. Soft lower-center subject saliency prior
+        vec2 dCenter = (vTexCoord - vec2(0.5, 0.56)) * vec2(1.45, 1.30);
+        float saliency = exp(-dot(dCenter, dCenter) * 1.65);
+
+        // 4. Gentle skin/warm chromatic foreground bias (avoids bright white wall inversion)
+        float warmCue = clamp((c0.r - c0.b) * 1.2 + (c0.r - c0.g) * 0.4, 0.0, 1.0);
+
+        float depth = clamp(
+          verticalPrior * 0.44 +
+          saliency * 0.28 +
+          sharpness * 0.20 +
+          warmCue * 0.08,
+          0.02, 0.98
+        );
+        gl_FragColor = vec4(depth, depth, depth, 1.0);
+      }
+    `;
+
+    // Pass 1B & 1C: Separable 9-tap Gaussian Blur
+    const FS_BLUR = PREC + `
+      uniform sampler2D uSourceTex;
+      uniform vec2 uStep;
+      varying vec2 vTexCoord;
+
+      void main() {
+        float sum = 0.0;
+        sum += texture2D(uSourceTex, vTexCoord - uStep * 4.0).r * 0.05;
+        sum += texture2D(uSourceTex, vTexCoord - uStep * 3.0).r * 0.09;
+        sum += texture2D(uSourceTex, vTexCoord - uStep * 2.0).r * 0.12;
+        sum += texture2D(uSourceTex, vTexCoord - uStep * 1.0).r * 0.15;
+        sum += texture2D(uSourceTex, vTexCoord).r * 0.18;
+        sum += texture2D(uSourceTex, vTexCoord + uStep * 1.0).r * 0.15;
+        sum += texture2D(uSourceTex, vTexCoord + uStep * 2.0).r * 0.12;
+        sum += texture2D(uSourceTex, vTexCoord + uStep * 3.0).r * 0.09;
+        sum += texture2D(uSourceTex, vTexCoord + uStep * 4.0).r * 0.05;
+        gl_FragColor = vec4(sum, sum, sum, 1.0);
+      }
+    `;
+
+    // Pass 2: Fast 3x3 Edge-Aware Joint Bilateral Refinement + Foreground Dilation + Contrast Curve
+    const FS_REFINE = PREC + `
+      uniform sampler2D uRawDepthTex;
+      uniform sampler2D uVideoTex;
+      uniform vec2 uTexel;
+      uniform float uContrast;
+      varying vec2 vTexCoord;
+
+      void main() {
+        vec3 centerCol = texture2D(uVideoTex, vTexCoord).rgb;
+        float centerD = texture2D(uRawDepthTex, vTexCoord).r;
+
+        float accDepth = 0.0;
+        float accWeight = 0.0;
+
+        for (int dy = -1; dy <= 1; dy++) {
+          for (int dx = -1; dx <= 1; dx++) {
+            vec2 offset = vec2(float(dx), float(dy)) * uTexel;
+            vec2 suv = clamp(vTexCoord + offset, 0.001, 0.999);
+            vec3 sCol = texture2D(uVideoTex, suv).rgb;
+            float sDepth = texture2D(uRawDepthTex, suv).r;
+
+            float spatialDist2 = float(dx * dx + dy * dy);
+            float wSpatial = exp(-spatialDist2 * 0.25);
+
+            vec3 cDiff = centerCol - sCol;
+            float colorDist2 = dot(cDiff, cDiff);
+            float wColor = exp(-colorDist2 * 22.0);
+
+            float wFg = 1.0 + max(0.0, sDepth - centerD) * 0.70;
+
+            float w = wSpatial * wColor * wFg;
+            accDepth += sDepth * w;
+            accWeight += w;
+          }
+        }
+
+        float refined = accDepth / max(accWeight, 0.0001);
+        refined = clamp((refined - 0.5) * uContrast + 0.5, 0.0, 1.0);
+        gl_FragColor = vec4(refined, refined, refined, 1.0);
+      }
+    `;
+
+    // Pass 3A: Z-Buffered Dense Displaced Triangle Mesh Vertex Shader
+    const VS_MESH = `
+      precision highp float;
+      attribute vec2 aGridUV;
+      uniform sampler2D uDepthMap;
+      uniform float uEyeOffset;
+      uniform float uDepthScale;
+      uniform float uConvergence;
+      uniform float uSwapEyes;
+      uniform vec2 uAspectScale;
+      varying vec2 vTexCoord;
+      varying float vDepth;
+
+      void main() {
+        float d = texture2D(uDepthMap, aGridUV).r;
+        float eye = uEyeOffset * (uSwapEyes > 0.5 ? -1.0 : 1.0);
+
+        // Crossed stereo parallax: near (d > conv) shifts right in left eye (-1), left in right eye (+1)
+        float ndcShift = -(d - uConvergence) * eye * uDepthScale * 2.0;
+
+        float overscan = 1.0 + uDepthScale * 1.45;
+        vec2 ndc = (aGridUV * 2.0 - 1.0) * overscan;
+        ndc.x += ndcShift * overscan;
+        ndc.y = -ndc.y;
+
+        // Z-buffer: d=1.0 (near) -> z=-0.9 (closer), d=0.0 (far) -> z=+0.9
+        float z = 0.9 - d * 1.8;
+
+        gl_Position = vec4(ndc * uAspectScale, z, 1.0);
+        vTexCoord = aGridUV;
+        vDepth = d;
+      }
+    `;
+
+    // Pass 3A Fragment Shader: Disocclusion Cliff Anti-Smear
+    const FS_MESH = PREC + `
+      uniform sampler2D uVideoTex;
+      uniform sampler2D uDepthMap;
+      uniform vec2 uDepthTexel;
+      varying vec2 vTexCoord;
+      varying float vDepth;
+
+      void main() {
+        float dL = texture2D(uDepthMap, clamp(vTexCoord - vec2(uDepthTexel.x, 0.0), 0.001, 0.999)).r;
+        float dR = texture2D(uDepthMap, clamp(vTexCoord + vec2(uDepthTexel.x, 0.0), 0.001, 0.999)).r;
+        float dGrad = dR - dL;
+        float absGrad = abs(dGrad);
+
+        vec2 sampleUV = vTexCoord;
+        float localMax = max(dL, dR);
+        if (absGrad > 0.08 && (localMax - vDepth) > 0.03) {
+          float bgDir = dGrad > 0.0 ? -1.0 : 1.0;
+          float bias = clamp((absGrad - 0.08) * 2.4, 0.0, 1.0) * 0.0045 * bgDir;
+          sampleUV.x += bias;
+        }
+        gl_FragColor = texture2D(uVideoTex, clamp(sampleUV, 0.001, 0.999));
+      }
+    `;
+
+    // Pass 3B Fallback: Foreground-Priority Parallax Occlusion Ray-Marcher (if vertex texture units == 0)
+    const FS_RAYMARCH = PREC + `
+      uniform sampler2D uVideoTex;
+      uniform sampler2D uDepthMap;
+      uniform float uEyeOffset;
+      uniform float uDepthScale;
+      uniform float uConvergence;
+      uniform float uSwapEyes;
+      uniform vec2 uAspectScale;
+      varying vec2 vTexCoord;
+
+      void main() {
+        // Flip vTexCoord.y so v=0 is TOP of video, v=1 is BOTTOM
+        vec2 uvScreen = vec2(vTexCoord.x, 1.0 - vTexCoord.y);
+        vec2 centered = (uvScreen * 2.0 - 1.0) / max(uAspectScale, vec2(0.001));
+        if (abs(centered.x) > 1.0 || abs(centered.y) > 1.0) {
+          gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+          return;
+        }
+
+        float overscan = 1.0 + uDepthScale * 1.45;
+        vec2 baseUV = (centered / overscan) * 0.5 + 0.5;
+        float eye = uEyeOffset * (uSwapEyes > 0.5 ? -1.0 : 1.0);
+
+        vec2 bestUV = baseUV;
+        const int STEPS = 18;
+        for (int i = 0; i < STEPS; i++) {
+          float rayDepth = 1.0 - float(i) / float(STEPS - 1);
+          float shift = -(rayDepth - uConvergence) * eye * uDepthScale;
+          vec2 probeUV = clamp(vec2(baseUV.x - shift, baseUV.y), 0.001, 0.999);
+          float sampledD = texture2D(uDepthMap, probeUV).r;
+          if (sampledD >= rayDepth - 0.04) {
+            bestUV = probeUV;
+            break;
+          }
+        }
+        gl_FragColor = texture2D(uVideoTex, clamp(bestUV, 0.001, 0.999));
+      }
+    `;
+
+    // Depth Debug Visualizer (Turbo-like heatmap)
+    const FS_DEBUG_DEPTH = PREC + `
+      uniform sampler2D uDepthMap;
+      varying vec2 vTexCoord;
+
+      void main() {
+        vec2 uv = vec2(vTexCoord.x, 1.0 - vTexCoord.y);
+        float d = texture2D(uDepthMap, uv).r;
+        vec3 nearCol = vec3(1.0, 0.92, 0.28);
+        vec3 midCol = vec3(0.08, 0.72, 0.92);
+        vec3 farCol = vec3(0.08, 0.06, 0.24);
+        vec3 col = d > 0.5 ? mix(midCol, nearCol, (d - 0.5) * 2.0) : mix(farCol, midCol, d * 2.0);
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
+    // WebXR Curved Virtual Cinema Screen Vertex Shader
+    const VS_XR_MESH = `
+      precision highp float;
+      attribute vec2 aGridUV;
+      uniform sampler2D uDepthMap;
+      uniform mat4 uProjView;
+      uniform float uEyeOffset;
+      uniform float uDepthScale;
+      uniform float uConvergence;
+      uniform float uSwapEyes;
+      uniform float uScreenWidth;
+      uniform float uScreenHeight;
+      uniform float uScreenDist;
+      uniform float uScreenCenterY;
+      varying vec2 vTexCoord;
+      varying float vDepth;
+
+      void main() {
+        float d = texture2D(uDepthMap, aGridUV).r;
+        float eye = uEyeOffset * (uSwapEyes > 0.5 ? -1.0 : 1.0);
+
+        // Gentle cylindrical curve (~42 deg arc)
+        float radius = 4.2;
+        float arcSpan = uScreenWidth / radius;
+        float theta = (aGridUV.x - 0.5) * arcSpan;
+
+        // Stereo parallax offset along screen tangent + subtle 3D depth relief
+        float tangentShift = -(d - uConvergence) * eye * uDepthScale * uScreenWidth * 0.9;
+        float reliefZ = (d - uConvergence) * uDepthScale * 5.0;
+
+        float x = sin(theta) * (radius - reliefZ) + cos(theta) * tangentShift;
+        float y = uScreenCenterY + (0.5 - aGridUV.y) * uScreenHeight;
+        float z = -(uScreenDist - radius + cos(theta) * (radius - reliefZ)) + sin(theta) * tangentShift;
+
+        gl_Position = uProjView * vec4(x, y, z, 1.0);
+        vTexCoord = aGridUV;
+        vDepth = d;
+      }
+    `;
+
+    function compileShader(type, source) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, source);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        console.error('Shader compile error:', gl.getShaderInfoLog(s));
+        gl.deleteShader(s);
+        return null;
+      }
+      return s;
+    }
+
+    function linkProgram(vsSrc, fsSrc) {
+      const vs = compileShader(gl.VERTEX_SHADER, vsSrc);
+      const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+      if (!vs || !fs) return null;
+      const p = gl.createProgram();
+      gl.attachShader(p, vs);
+      gl.attachShader(p, fs);
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        console.error('Program link error:', gl.getProgramInfoLog(p));
+        return null;
+      }
+      return p;
+    }
+
+    function createFBO(w, h) {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+
+      const fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return { fbo, tex, w, h };
+    }
+
+    function buildMeshGeometry() {
+      const cols = MESH_COLS;
+      const rows = MESH_ROWS;
+      const verts = new Float32Array((cols + 1) * (rows + 1) * 2);
+      let ptr = 0;
+      for (let r = 0; r <= rows; r++) {
+        const v = r / rows;
+        for (let c = 0; c <= cols; c++) {
+          verts[ptr++] = c / cols;
+          verts[ptr++] = v;
+        }
+      }
+      const indices = new Uint16Array(cols * rows * 6);
+      let ip = 0;
+      const stride = cols + 1;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const i0 = r * stride + c;
+          const i1 = i0 + 1;
+          const i2 = (r + 1) * stride + c;
+          const i3 = i2 + 1;
+          indices[ip++] = i0; indices[ip++] = i2; indices[ip++] = i1;
+          indices[ip++] = i1; indices[ip++] = i2; indices[ip++] = i3;
+        }
+      }
+      meshVbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, meshVbo);
+      gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+
+      meshIbo = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, meshIbo);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+      meshIndexCount = indices.length;
+    }
+
+    function cacheLocs(prog, attrName, uniformNames) {
+      if (!prog) return null;
+      const uniforms = {};
+      for (const name of uniformNames) {
+        uniforms[name] = gl.getUniformLocation(prog, name);
+      }
+      return {
+        attr: gl.getAttribLocation(prog, attrName),
+        u: uniforms
+      };
+    }
+
+    function initGl() {
+      if (gl) return true;
+      const ctxOpts = { xrCompatible: true, antialias: false, alpha: false, depth: true, preserveDrawingBuffer: false };
+      gl = canvas.getContext('webgl2', ctxOpts);
+      if (gl) {
+        isWebGL2 = true;
+      } else {
+        gl = canvas.getContext('webgl', ctxOpts) || canvas.getContext('experimental-webgl', ctxOpts);
+      }
+      if (!gl) {
+        showToast('WebGL 初始化失败');
+        return false;
+      }
+
+      const maxVTex = gl.getParameter(gl.MAX_VERTEX_TEXTURE_IMAGE_UNITS) || 0;
+      supportsVertexTex = maxVTex >= 1;
+
+      progOpticalRaw = linkProgram(VS_QUAD, FS_OPTICAL_RAW);
+      progBlur = linkProgram(VS_QUAD, FS_BLUR);
+      progRefine = linkProgram(VS_QUAD, FS_REFINE);
+      progDebugDepth = linkProgram(VS_QUAD, FS_DEBUG_DEPTH);
+      progRayMarch = linkProgram(VS_QUAD, FS_RAYMARCH);
+      if (supportsVertexTex) {
+        progMesh = linkProgram(VS_MESH, FS_MESH);
+        progXrMesh = linkProgram(VS_XR_MESH, FS_MESH);
+      }
+
+      progMeta.optical = cacheLocs(progOpticalRaw, 'aPosition', ['uVideoTex', 'uTexel']);
+      progMeta.blur = cacheLocs(progBlur, 'aPosition', ['uSourceTex', 'uStep']);
+      progMeta.refine = cacheLocs(progRefine, 'aPosition', ['uRawDepthTex', 'uVideoTex', 'uTexel', 'uContrast']);
+      progMeta.debug = cacheLocs(progDebugDepth, 'aPosition', ['uDepthMap']);
+      progMeta.ray = cacheLocs(progRayMarch, 'aPosition', ['uVideoTex', 'uDepthMap', 'uEyeOffset', 'uDepthScale', 'uConvergence', 'uSwapEyes', 'uAspectScale']);
+      progMeta.mesh = cacheLocs(progMesh, 'aGridUV', ['uDepthMap', 'uVideoTex', 'uEyeOffset', 'uDepthScale', 'uConvergence', 'uSwapEyes', 'uAspectScale', 'uDepthTexel']);
+      progMeta.xr = cacheLocs(progXrMesh, 'aGridUV', ['uDepthMap', 'uVideoTex', 'uProjView', 'uEyeOffset', 'uDepthScale', 'uConvergence', 'uSwapEyes', 'uScreenWidth', 'uScreenHeight', 'uScreenDist', 'uScreenCenterY', 'uDepthTexel']);
+
+      quadVbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadVbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+
+      buildMeshGeometry();
+
+      videoTexture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, videoTexture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+      aiDepthTexture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, aiDepthTexture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+      fboOpticalRaw = createFBO(OPT_W, OPT_H);
+      fboBlurH = createFBO(OPT_W, OPT_H);
+      fboBlurV = createFBO(OPT_W, OPT_H);
+      fboRefined = createFBO(REF_W, REF_H);
+
+      requestAnimationFrame(renderFrame);
+      return true;
+    }
+
+    function bindQuadAttrib(attrLoc) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadVbo);
+      gl.enableVertexAttribArray(attrLoc);
+      gl.vertexAttribPointer(attrLoc, 2, gl.FLOAT, false, 0, 0);
+    }
+
+    function bindMeshAttrib(attrLoc) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, meshVbo);
+      gl.enableVertexAttribArray(attrLoc);
+      gl.vertexAttribPointer(attrLoc, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, meshIbo);
+    }
+
+    function updateDepthPipeline() {
+      const aiEnabled = (engineMode === 'auto' || engineMode === 'webgpu');
+      const useAi = aiEnabled && aiDepthReady && (performance.now() - aiLastFrameTime < 4000);
+
+      gl.disable(gl.DEPTH_TEST);
+
+      if (!useAi) {
+        const mOpt = progMeta.optical;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboOpticalRaw.fbo);
+        gl.viewport(0, 0, OPT_W, OPT_H);
+        gl.useProgram(progOpticalRaw);
+        bindQuadAttrib(mOpt.attr);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, videoTexture);
+        gl.uniform1i(mOpt.u.uVideoTex, 0);
+        gl.uniform2f(mOpt.u.uTexel, 1.0 / OPT_W, 1.0 / OPT_H);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+        const mBlur = progMeta.blur;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboBlurH.fbo);
+        gl.viewport(0, 0, OPT_W, OPT_H);
+        gl.useProgram(progBlur);
+        bindQuadAttrib(mBlur.attr);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, fboOpticalRaw.tex);
+        gl.uniform1i(mBlur.u.uSourceTex, 0);
+        gl.uniform2f(mBlur.u.uStep, 1.8 / OPT_W, 0.0);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fboBlurV.fbo);
+        gl.viewport(0, 0, OPT_W, OPT_H);
+        gl.uniform2f(mBlur.u.uStep, 0.0, 1.8 / OPT_H);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, fboBlurH.tex);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
+
+      const mRef = progMeta.refine;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fboRefined.fbo);
+      gl.viewport(0, 0, REF_W, REF_H);
+      gl.useProgram(progRefine);
+      bindQuadAttrib(mRef.attr);
+
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, useAi ? aiDepthTexture : fboBlurV.tex);
+      gl.uniform1i(mRef.u.uRawDepthTex, 0);
+
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, videoTexture);
+      gl.uniform1i(mRef.u.uVideoTex, 1);
+
+      gl.uniform2f(mRef.u.uTexel, 1.35 / REF_W, 1.35 / REF_H);
+      gl.uniform1f(mRef.u.uContrast, depthContrast);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+
+    function computeAspectScale(targetAspect) {
+      const vw = sourceVideo.videoWidth || 16;
+      const vh = sourceVideo.videoHeight || 9;
+      const vidAspect = vw / vh;
+      if (Math.abs(vidAspect - targetAspect) < 0.01) return [1.0, 1.0];
+      if (vidAspect < targetAspect) {
+        return [vidAspect / targetAspect, 1.0];
+      }
+      return [1.0, targetAspect / vidAspect];
+    }
+
+    function renderEyePass(eyeOffset, aspectScale) {
+      if (supportsVertexTex && progMesh && progMeta.mesh) {
+        const m = progMeta.mesh;
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthFunc(gl.LESS);
+        gl.useProgram(progMesh);
+        bindMeshAttrib(m.attr);
+
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, fboRefined.tex);
+        gl.uniform1i(m.u.uDepthMap, 0);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, videoTexture);
+        gl.uniform1i(m.u.uVideoTex, 1);
+
+        gl.uniform1f(m.u.uEyeOffset, eyeOffset);
+        gl.uniform1f(m.u.uDepthScale, depthScale);
+        gl.uniform1f(m.u.uConvergence, convergencePoint);
+        gl.uniform1f(m.u.uSwapEyes, swapEyes ? 1.0 : 0.0);
+        gl.uniform2f(m.u.uAspectScale, aspectScale[0], aspectScale[1]);
+        gl.uniform2f(m.u.uDepthTexel, 1.5 / REF_W, 1.5 / REF_H);
+
+        gl.drawElements(gl.TRIANGLES, meshIndexCount, gl.UNSIGNED_SHORT, 0);
+      } else if (progRayMarch && progMeta.ray) {
+        const m = progMeta.ray;
+        gl.disable(gl.DEPTH_TEST);
+        gl.useProgram(progRayMarch);
+        bindQuadAttrib(m.attr);
+
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, videoTexture);
+        gl.uniform1i(m.u.uVideoTex, 0);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, fboRefined.tex);
+        gl.uniform1i(m.u.uDepthMap, 1);
+
+        gl.uniform1f(m.u.uEyeOffset, eyeOffset);
+        gl.uniform1f(m.u.uDepthScale, depthScale);
+        gl.uniform1f(m.u.uConvergence, convergencePoint);
+        gl.uniform1f(m.u.uSwapEyes, swapEyes ? 1.0 : 0.0);
+        gl.uniform2f(m.u.uAspectScale, aspectScale[0], aspectScale[1]);
+
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
+    }
+
+    function renderFrame() {
+      if (xrSession) return;
+
+      if (sourceVideo.readyState >= sourceVideo.HAVE_CURRENT_DATA) {
+        const curTime = sourceVideo.currentTime;
+        const hasNewVideoFrame = (curTime !== lastRenderedVideoTime);
+
+        if (hasNewVideoFrame || paramsDirty || aiDepthDirty || !isStreamCaptured) {
+          if (hasNewVideoFrame) {
+            try {
+              gl.bindTexture(gl.TEXTURE_2D, videoTexture);
+              gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sourceVideo);
+              lastRenderedVideoTime = curTime;
+            } catch (_) {}
+          }
+
+          paramsDirty = false;
+          aiDepthDirty = false;
+
+          updateDepthPipeline();
+
+          const w = canvas.width;
+          const h = canvas.height;
+          const halfW = w / 2;
+
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.clearColor(0.0, 0.0, 0.0, 1.0);
+          gl.clearDepth(1.0);
+
+          if (outputFormat === 'depth_debug') {
+            const mDbg = progMeta.debug;
+            gl.disable(gl.DEPTH_TEST);
+            gl.viewport(0, 0, w, h);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.useProgram(progDebugDepth);
+            bindQuadAttrib(mDbg.attr);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, fboRefined.tex);
+            gl.uniform1i(mDbg.u.uDepthMap, 0);
+            gl.drawArrays(gl.TRIANGLES, 0, 6);
+          } else if (outputFormat === 'anaglyph') {
+            const aspectScale = computeAspectScale(w / h);
+            gl.viewport(0, 0, w, h);
+            gl.colorMask(true, true, true, true);
+            gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+            gl.colorMask(true, false, false, true);
+            renderEyePass(-1.0, aspectScale);
+
+            gl.clear(gl.DEPTH_BUFFER_BIT);
+            gl.colorMask(false, true, true, true);
+            renderEyePass(1.0, aspectScale);
+
+            gl.colorMask(true, true, true, true);
+          } else {
+            // Half-SBS stretches each half 2x horizontally in Quest -> 16:9 display aspect
+            const targetEyeAspect = (outputFormat === 'half_sbs') ? (16.0 / 9.0) : (halfW / h);
+            const aspectScale = computeAspectScale(targetEyeAspect);
+
+            gl.viewport(0, 0, w, h);
+            gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+            gl.viewport(0, 0, halfW, h);
+            renderEyePass(-1.0, aspectScale);
+
+            gl.clear(gl.DEPTH_BUFFER_BIT);
+            gl.viewport(halfW, 0, halfW, h);
+            renderEyePass(1.0, aspectScale);
+          }
+
+          if (!isStreamCaptured) {
+            setupStreamToVideo();
+          }
+        }
+      }
+      requestAnimationFrame(renderFrame);
+    }
+
+    function setupStreamToVideo(forceRebind) {
+      if (isStreamCaptured && !forceRebind && convertedVideo.srcObject) return;
+      try {
+        const prevStream = convertedVideo.srcObject;
+        if (prevStream && prevStream.getTracks) {
+          prevStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+        }
+        const stream = canvas.captureStream ? canvas.captureStream(30) : (canvas.mozCaptureStream ? canvas.mozCaptureStream(30) : null);
+        if (stream) {
+          convertedVideo.muted = true;
+          convertedVideo.volume = 0;
+          convertedVideo.srcObject = stream;
+          convertedVideo.play().catch(() => {});
+          isStreamCaptured = true;
+        }
+      } catch (e) {
+        console.log('Capture stream error:', e);
+      }
+    }
+
+    function userStart3DStream() {
+      document.getElementById('start-mask').style.display = 'none';
+      if (!initGl()) return;
+      resizeOutputCanvas();
+      setupStreamToVideo(false);
+      resetHideUiTimer();
+      const startAiIfNeeded = () => {
+        if ((engineMode === 'auto' || engineMode === 'webgpu') && !aiInitStarted && !aiFailed) {
+          startAiDepthEngine(engineMode === 'webgpu' ? 'webgpu' : 'wasm');
+        }
+      };
+      sourceVideo.play().then(() => {
+        paramsDirty = true;
+        startAiIfNeeded();
+        requestConverted3DFullscreen();
+      }).catch(() => {
+        sourceVideo.muted = true;
+        muteBtn.textContent = '取消静音';
+        sourceVideo.play().catch(() => {});
+        paramsDirty = true;
+        startAiIfNeeded();
+        requestConverted3DFullscreen();
+      });
+    }
+
+    function requestConverted3DFullscreen() {
+      const v = convertedVideo;
+      if (v.requestFullscreen) v.requestFullscreen().catch(() => {});
+      else if (v.webkitRequestFullscreen) v.webkitRequestFullscreen();
+      else if (v.msRequestFullscreen) v.msRequestFullscreen();
+    }
+
+    // ================= WebXR Immersive Curved Cinema Mode =================
+
+    function mulMat4(a, b) {
+      const out = new Float32Array(16);
+      for (let c = 0; c < 4; c++) {
+        for (let r = 0; r < 4; r++) {
+          out[c * 4 + r] =
+            a[0 * 4 + r] * b[c * 4 + 0] +
+            a[1 * 4 + r] * b[c * 4 + 1] +
+            a[2 * 4 + r] * b[c * 4 + 2] +
+            a[3 * 4 + r] * b[c * 4 + 3];
+        }
+      }
+      return out;
+    }
+
+    async function enterWebXRCinema() {
+      if (!initGl()) return;
+      if (!navigator.xr) {
+        showToast('WebXR 需要 Quest 浏览器通过 127.0.0.1 或 HTTPS 打开，当前环境不支持 navigator.xr');
+        return;
+      }
+      try {
+        const supported = await navigator.xr.isSessionSupported('immersive-vr');
+        if (!supported) {
+          showToast('当前设备不支持 immersive-vr 会话，请使用 Quest 原生全屏按钮');
+          return;
+        }
+        if (gl.makeXRCompatible) {
+          await gl.makeXRCompatible();
+        }
+        const session = await navigator.xr.requestSession('immersive-vr', {
+          optionalFeatures: ['local-floor', 'local', 'hand-tracking']
+        });
+        xrSession = session;
+        try {
+          xrRefSpace = await session.requestReferenceSpace('local-floor');
+          xrIsFloorSpace = true;
+        } catch (_) {
+          xrRefSpace = await session.requestReferenceSpace('local');
+          xrIsFloorSpace = false;
+        }
+
+        await session.updateRenderState({
+          baseLayer: new XRWebGLLayer(session, gl)
+        });
+
+        const xrPinchMap = new Map();
+        function getRayDirAndPos(frame, inputSource) {
+          if (!frame || !inputSource || !inputSource.targetRaySpace || !xrRefSpace) return null;
+          const pose = frame.getPose(inputSource.targetRaySpace, xrRefSpace);
+          if (!pose) return null;
+          const q = pose.transform.orientation;
+          const p = pose.transform.position;
+          const fx = -2.0 * (q.w * q.y + q.x * q.z);
+          const fy = 2.0 * (q.w * q.x - q.y * q.z);
+          return { fx, fy, x: p.x, y: p.y };
+        }
+
+        session.addEventListener('selectstart', ev => {
+          const rp = getRayDirAndPos(ev.frame, ev.inputSource);
+          if (rp) {
+            xrPinchMap.set(ev.inputSource, { fx: rp.fx, fy: rp.fy, x: rp.x, y: rp.y, t: performance.now() });
+          }
+        });
+
+        session.addEventListener('selectend', ev => {
+          const start = xrPinchMap.get(ev.inputSource);
+          xrPinchMap.delete(ev.inputSource);
+          const end = getRayDirAndPos(ev.frame, ev.inputSource);
+          if (!start || !end) return;
+
+          const dFx = end.fx - start.fx;
+          const dFy = end.fy - start.fy;
+          const dX = end.x - start.x;
+          const dY = end.y - start.y;
+          const dt = performance.now() - start.t;
+
+          const vertMag = Math.max(Math.abs(dFy), Math.abs(dY) * 1.6);
+          const horzMag = Math.max(Math.abs(dFx), Math.abs(dX) * 1.6);
+
+          if (vertMag >= horzMag && (Math.abs(dFy) > 0.11 || Math.abs(dY) > 0.065)) {
+            if (dFy > 0 || dY > 0.065) switchVideoByDelta(1);
+            else switchVideoByDelta(-1);
+          } else if (horzMag > vertMag && (Math.abs(dFx) > 0.14 || Math.abs(dX) > 0.08)) {
+            if (dFx > 0 || dX > 0.08) seekRelative(10);
+            else seekRelative(-10);
+          } else if (dt < 650) {
+            togglePlayPause();
+          }
+        });
+
+        session.addEventListener('end', () => {
+          xrPinchMap.clear();
+          xrSession = null;
+          xrRefSpace = null;
+          requestAnimationFrame(renderFrame);
+        });
+
+        showToast('手势操作：捏住上划=下一集｜下划=上一集｜左右划=快进/退｜轻捏=暂停/播放', 4500);
+
+        if (sourceVideo.paused) {
+          sourceVideo.play().catch(() => {});
+        }
+        session.requestAnimationFrame(onXRFrame);
+      } catch (err) {
+        xrSession = null;
+        showToast('启动 WebXR 失败: ' + err.message);
+      }
+    }
+
+    function pollXrControllers() {
+      if (!xrSession || !xrSession.inputSources) return;
+      const now = performance.now();
+      let anyTrigger = false;
+      for (const src of xrSession.inputSources) {
+        const gp = src.gamepad;
+        if (!gp) continue;
+        if (gp.axes && gp.axes.length >= 2) {
+          const yAxis = (gp.axes.length >= 4 && Math.abs(gp.axes[3]) > Math.abs(gp.axes[1]))
+            ? gp.axes[3]
+            : gp.axes[1];
+          if (now - xrLastStickSwitchMs > 750) {
+            if (yAxis > 0.72) {
+              xrLastStickSwitchMs = now;
+              switchVideoByDelta(1);
+            } else if (yAxis < -0.72) {
+              xrLastStickSwitchMs = now;
+              switchVideoByDelta(-1);
+            }
+          }
+        }
+        if (gp.buttons && gp.buttons.length > 0) {
+          const triggerBtn = gp.buttons[0];
+          const aBtn = gp.buttons.length > 4 ? gp.buttons[4] : null;
+          if ((triggerBtn && triggerBtn.pressed) || (aBtn && aBtn.pressed)) {
+            anyTrigger = true;
+          }
+        }
+      }
+      if (anyTrigger && !xrPrevTriggerPressed) {
+        togglePlayPause();
+      }
+      xrPrevTriggerPressed = anyTrigger;
+    }
+
+    function onXRFrame(time, frame) {
+      if (!xrSession) return;
+      xrSession.requestAnimationFrame(onXRFrame);
+      pollXrControllers();
+
+      const pose = frame.getViewerPose(xrRefSpace);
+      if (!pose) return;
+
+      if (sourceVideo.readyState >= sourceVideo.HAVE_CURRENT_DATA) {
+        try {
+          gl.bindTexture(gl.TEXTURE_2D, videoTexture);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sourceVideo);
+        } catch (_) {}
+        updateDepthPipeline();
+      }
+
+      const layer = xrSession.renderState.baseLayer;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+      gl.clearColor(0.02, 0.02, 0.04, 1.0);
+      gl.clearDepth(1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      const vw = sourceVideo.videoWidth || 16;
+      const vh = sourceVideo.videoHeight || 9;
+      const screenW = 3.4;
+      const screenH = Math.min(2.6, screenW / (vw / vh));
+      const centerY = xrIsFloorSpace ? 1.45 : 0.0;
+
+      for (const view of pose.views) {
+        const vp = layer.getViewport(view);
+        gl.viewport(vp.x, vp.y, vp.width, vp.height);
+
+        const eyeOffset = (view.eye === 'left') ? -1.0 : (view.eye === 'right' ? 1.0 : 0.0);
+        const projView = mulMat4(view.projectionMatrix, view.transform.inverse.matrix);
+
+        if (progXrMesh && progMeta.xr) {
+          const m = progMeta.xr;
+          gl.enable(gl.DEPTH_TEST);
+          gl.depthFunc(gl.LESS);
+          gl.useProgram(progXrMesh);
+          bindMeshAttrib(m.attr);
+
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, fboRefined.tex);
+          gl.uniform1i(m.u.uDepthMap, 0);
+
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, videoTexture);
+          gl.uniform1i(m.u.uVideoTex, 1);
+
+          gl.uniformMatrix4fv(m.u.uProjView, false, projView);
+          gl.uniform1f(m.u.uEyeOffset, eyeOffset);
+          gl.uniform1f(m.u.uDepthScale, depthScale);
+          gl.uniform1f(m.u.uConvergence, convergencePoint);
+          gl.uniform1f(m.u.uSwapEyes, swapEyes ? 1.0 : 0.0);
+          gl.uniform1f(m.u.uScreenWidth, screenW);
+          gl.uniform1f(m.u.uScreenHeight, screenH);
+          gl.uniform1f(m.u.uScreenDist, 2.8);
+          gl.uniform1f(m.u.uScreenCenterY, centerY);
+          gl.uniform2f(m.u.uDepthTexel, 1.5 / REF_W, 1.5 / REF_H);
+
+          gl.drawElements(gl.TRIANGLES, meshIndexCount, gl.UNSIGNED_SHORT, 0);
+        }
+      }
+    }
+
+    // ================= Real AI Monocular Depth (Depth Anything V2 Small) =================
+
+    function loadScript(url) {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = url;
+        s.async = true;
+        s.crossOrigin = 'anonymous';
+        s.onload = resolve;
+        s.onerror = () => reject(new Error('Failed to load ' + url));
+        document.head.appendChild(s);
+      });
+    }
+
+    async function fetchWithProgress(url, label) {
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const total = parseInt(resp.headers.get('Content-Length') || '0', 10);
+      if (!resp.body || !resp.body.getReader) {
+        const buf = await resp.arrayBuffer();
+        return new Uint8Array(buf);
+      }
+      const reader = resp.body.getReader();
+      const chunks = [];
+      let received = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        received += value.byteLength;
+        if (total > 0) {
+          const pct = Math.min(100, Math.round((received / total) * 100));
+          aiStatusText = label + ' ' + pct + '%';
+        } else {
+          aiStatusText = label + ' ' + (received / (1024 * 1024)).toFixed(1) + 'MB';
+        }
+        updateStatusPill();
+      }
+      const out = new Uint8Array(received);
+      let offset = 0;
+      for (const c of chunks) {
+        out.set(c, offset);
+        offset += c.byteLength;
+      }
+      return out;
+    }
+
+    const _f32Scratch = new Float32Array(1);
+    const _i32Scratch = new Int32Array(_f32Scratch.buffer);
+
+    function float32ToFloat16Bits(val) {
+      _f32Scratch[0] = val;
+      const x = _i32Scratch[0];
+      const sign = (x >> 16) & 0x8000;
+      let mant = x & 0x007fffff;
+      let exp = (x >> 23) & 0xff;
+      if (exp === 0xff) return sign | 0x7c00 | (mant ? 1 : 0);
+      exp = exp - 127 + 15;
+      if (exp >= 31) return sign | 0x7c00;
+      if (exp <= 0) {
+        if (exp < -10) return sign;
+        mant = (mant | 0x00800000) >> (1 - exp);
+        return sign | (mant >> 13);
+      }
+      return sign | (exp << 10) | (mant >> 13);
+    }
+
+    function float16BitsToFloat32(h) {
+      const s = (h & 0x8000) >> 15;
+      const e = (h & 0x7c00) >> 10;
+      const f = h & 0x03ff;
+      if (e === 0) return (s ? -1 : 1) * Math.pow(2, -14) * (f / 1024);
+      if (e === 31) return f ? NaN : (s ? -Infinity : Infinity);
+      return (s ? -1 : 1) * Math.pow(2, e - 15) * (1 + f / 1024);
+    }
+
+    async function startAiDepthEngine(preferredBackend) {
+      const myGen = ++aiSessionGen;
+      aiInitStarted = true;
+      aiFailed = false;
+      aiDepthReady = false;
+
+      if (aiSession) {
+        const prev = aiSession;
+        aiSession = null;
+        activeAiBackend = '';
+        if (prev.release) {
+          try { await prev.release(); } catch (_) {}
+        }
+      }
+
+      aiStatusText = '加载 AI 引擎...';
+      updateStatusPill();
+
+      try {
+        if (!ortScriptLoaded) {
+          let wasmBase = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+          try {
+            await loadScript(wasmBase + 'ort.webgpu.min.js');
+          } catch (_) {
+            wasmBase = 'https://unpkg.com/onnxruntime-web@1.20.1/dist/';
+            await loadScript(wasmBase + 'ort.webgpu.min.js');
+          }
+          ortWasmBase = wasmBase;
+          ortScriptLoaded = true;
+        }
+
+        if (myGen !== aiSessionGen) return;
+        if (typeof ort === 'undefined') {
+          throw new Error('ONNX Runtime 未就绪');
+        }
+
+        ort.env.wasm.wasmPaths = ortWasmBase;
+        ort.env.wasm.simd = true;
+        ort.env.wasm.proxy = true;
+        ort.env.wasm.numThreads = self.crossOriginIsolated ? 2 : 1;
+
+        const wantWebGpu = (preferredBackend === 'webgpu');
+        let createdSession = null;
+
+        if (wantWebGpu) {
+          let hasWebGpu = false;
+          if (navigator.gpu) {
+            try {
+              const adapter = await navigator.gpu.requestAdapter();
+              hasWebGpu = !!adapter;
+            } catch (_) {}
+          }
+          if (hasWebGpu) {
+            try {
+              aiStatusText = '下载 AI 模型(FP16)';
+              updateStatusPill();
+              const modelBytes = await fetchWithProgress('/ai_model/model_fp16.onnx', '下载 AI 模型');
+              if (myGen !== aiSessionGen) return;
+              aiStatusText = '编译 WebGPU 管线...';
+              updateStatusPill();
+              createdSession = await ort.InferenceSession.create(modelBytes, {
+                executionProviders: ['webgpu'],
+                graphOptimizationLevel: 'all'
+              });
+              aiProviderName = 'WebGPU';
+              activeAiBackend = 'webgpu';
+            } catch (gpuErr) {
+              console.warn('WebGPU init failed, falling back to WASM:', gpuErr);
+              createdSession = null;
+            }
+          }
+        }
+
+        if (!createdSession) {
+          aiStatusText = '下载 AI 模型(INT8)';
+          updateStatusPill();
+          const modelBytes = await fetchWithProgress('/ai_model/model_quantized.onnx', '下载 AI 模型');
+          if (myGen !== aiSessionGen) return;
+          aiStatusText = '初始化 WASM 后台引擎...';
+          updateStatusPill();
+          createdSession = await ort.InferenceSession.create(modelBytes, {
+            executionProviders: ['wasm'],
+            graphOptimizationLevel: 'all'
+          });
+          aiProviderName = 'WASM Worker';
+          activeAiBackend = 'wasm';
+        }
+
+        if (myGen !== aiSessionGen) {
+          if (createdSession && createdSession.release) {
+            try { await createdSession.release(); } catch (_) {}
+          }
+          return;
+        }
+
+        aiSession = createdSession;
+        aiFps = 0;
+
+        if (aiSession.inputNames && aiSession.inputNames.length > 0) {
+          aiInputName = aiSession.inputNames[0];
+        }
+        if (aiSession.outputNames && aiSession.outputNames.length > 0) {
+          aiOutputName = aiSession.outputNames[0];
+        }
+        try {
+          const meta = aiSession.inputMetadata && aiSession.inputMetadata[aiInputName];
+          aiInputIsFp16 = !!(meta && meta.type === 'float16');
+        } catch (_) {
+          aiInputIsFp16 = false;
+        }
+
+        aiStatusText = 'AI 就绪';
+        updateStatusPill();
+        runAiDepthLoop(myGen);
+      } catch (err) {
+        if (myGen !== aiSessionGen) return;
+        console.warn('AI depth engine unavailable:', err);
+        aiFailed = true;
+        aiStatusText = 'AI离线(已用光学60fps)';
+        updateStatusPill();
+      }
+    }
+
+    function snap14(n) {
+      return Math.max(112, Math.round(n / 14) * 14);
+    }
+
+    function computeAiInputDims() {
+      if (aiForceSquare) return [224, 224];
+      const vw = sourceVideo.videoWidth || 16;
+      const vh = sourceVideo.videoHeight || 9;
+      const aspect = vw / vh;
+      if (aspect >= 1.0) {
+        return [snap14(aiMaxDim), snap14(aiMaxDim / aspect)];
+      }
+      return [snap14(aiMaxDim * aspect), snap14(aiMaxDim)];
+    }
+
+    async function runAiDepthLoop(gen) {
+      while (aiSession && gen === aiSessionGen) {
+        if (
+          engineMode === 'optical' ||
+          isSwitchingVideo ||
+          sourceVideo.readyState < sourceVideo.HAVE_FUTURE_DATA ||
+          (sourceVideo.paused && aiDepthReady)
+        ) {
+          await new Promise(r => setTimeout(r, 80));
+          continue;
+        }
+
+        if (aiRunning) {
+          await new Promise(r => setTimeout(r, 16));
+          continue;
+        }
+        aiRunning = true;
+
+        const t0 = performance.now();
+        let inputTensor = null;
+        let outputTensor = null;
+
+        try {
+          const [inW, inH] = computeAiInputDims();
+          if (inW !== prepInW || inH !== prepInH) {
+            prepInW = inW;
+            prepInH = inH;
+            prepCanvas.width = inW;
+            prepCanvas.height = inH;
+            const plane = inW * inH;
+            inputBufferF32 = new Float32Array(3 * plane);
+            inputBufferU16 = new Uint16Array(3 * plane);
+            prevLumaThumb = new Float32Array(plane);
+            emaDepthBuf = null;
+            emaUint8Out = new Uint8Array(plane);
+          }
+
+          prepCtx.drawImage(sourceVideo, 0, 0, inW, inH);
+          const pixels = prepCtx.getImageData(0, 0, inW, inH).data;
+          const plane = inW * inH;
+
+          const meanR = 0.485, meanG = 0.456, meanB = 0.406;
+          const invStdR = 1.0 / 0.229, invStdG = 1.0 / 0.224, invStdB = 1.0 / 0.225;
+
+          let lumaDiffSum = 0.0;
+          for (let p = 0, i = 0; p < plane; p++, i += 4) {
+            const rf = pixels[i] / 255.0;
+            const gf = pixels[i + 1] / 255.0;
+            const bf = pixels[i + 2] / 255.0;
+
+            const luma = rf * 0.299 + gf * 0.587 + bf * 0.114;
+            lumaDiffSum += Math.abs(luma - prevLumaThumb[p]);
+            prevLumaThumb[p] = luma;
+
+            const nr = (rf - meanR) * invStdR;
+            const ng = (gf - meanG) * invStdG;
+            const nb = (bf - meanB) * invStdB;
+
+            if (aiInputIsFp16) {
+              inputBufferU16[p] = float32ToFloat16Bits(nr);
+              inputBufferU16[p + plane] = float32ToFloat16Bits(ng);
+              inputBufferU16[p + plane * 2] = float32ToFloat16Bits(nb);
+            } else {
+              inputBufferF32[p] = nr;
+              inputBufferF32[p + plane] = ng;
+              inputBufferF32[p + plane * 2] = nb;
+            }
+          }
+
+          const isSceneCut = (lumaDiffSum / plane) > 0.18;
+
+          inputTensor = aiInputIsFp16
+            ? new ort.Tensor('float16', inputBufferU16, [1, 3, inH, inW])
+            : new ort.Tensor('float32', inputBufferF32, [1, 3, inH, inW]);
+
+          const activeSess = aiSession;
+          if (!activeSess || gen !== aiSessionGen) break;
+          const results = await activeSess.run({ [aiInputName]: inputTensor });
+          if (gen !== aiSessionGen) break;
+          outputTensor = results[aiOutputName] || results[Object.keys(results)[0]];
+
+          const dims = outputTensor.dims;
+          const outH = dims[dims.length - 2] || inH;
+          const outW = dims[dims.length - 1] || inW;
+          const outLen = outW * outH;
+          const rawOut = outputTensor.data;
+          const outIsFp16 = (outputTensor.type === 'float16');
+
+          // Compute min/max & 2nd/98th percentile via 256-bin histogram
+          let dMin = Infinity;
+          let dMax = -Infinity;
+          const vals = new Float32Array(outLen);
+          for (let i = 0; i < outLen; i++) {
+            const v = outIsFp16 ? float16BitsToFloat32(rawOut[i]) : rawOut[i];
+            vals[i] = v;
+            if (v < dMin) dMin = v;
+            if (v > dMax) dMax = v;
+          }
+
+          const span = Math.max(1e-5, dMax - dMin);
+          const hist = new Uint32Array(256);
+          for (let i = 0; i < outLen; i++) {
+            const bin = Math.min(255, Math.max(0, Math.floor(((vals[i] - dMin) / span) * 255)));
+            hist[bin]++;
+          }
+
+          const lowCut = outLen * 0.02;
+          const highCut = outLen * 0.98;
+          let acc = 0;
+          let bLow = 0;
+          let bHigh = 255;
+          for (let b = 0; b < 256; b++) {
+            acc += hist[b];
+            if (acc <= lowCut) bLow = b;
+            if (acc >= highCut) { bHigh = b; break; }
+          }
+
+          const pLow = dMin + (bLow / 255) * span;
+          const pHigh = Math.max(pLow + 1e-4, dMin + (bHigh / 255) * span);
+
+          if (!hasSmoothRange || isSceneCut) {
+            smoothMin = pLow;
+            smoothMax = pHigh;
+            hasSmoothRange = true;
+          } else {
+            smoothMin = smoothMin * 0.85 + pLow * 0.15;
+            smoothMax = smoothMax * 0.85 + pHigh * 0.15;
+          }
+
+          const normInv = 1.0 / Math.max(1e-4, smoothMax - smoothMin);
+          if (!emaDepthBuf || emaDepthBuf.length !== outLen) {
+            emaDepthBuf = new Float32Array(outLen);
+            emaUint8Out = new Uint8Array(outLen);
+          }
+
+          const emaAlpha = isSceneCut ? 1.0 : 0.45;
+          const emaKeep = 1.0 - emaAlpha;
+
+          for (let i = 0; i < outLen; i++) {
+            const norm = Math.min(1.0, Math.max(0.0, (vals[i] - smoothMin) * normInv));
+            const smoothed = emaDepthBuf[i] * emaKeep + norm * emaAlpha;
+            emaDepthBuf[i] = smoothed;
+            emaUint8Out[i] = Math.round(smoothed * 255);
+          }
+
+          if (gl && aiDepthTexture) {
+            gl.bindTexture(gl.TEXTURE_2D, aiDepthTexture);
+            gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, outW, outH, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, emaUint8Out);
+            aiDepthReady = true;
+            aiDepthDirty = true;
+            aiLastFrameTime = performance.now();
+          }
+
+          const dt = Math.max(1, performance.now() - t0);
+          aiFps = aiFps === 0 ? (1000 / dt) : (aiFps * 0.8 + (1000 / dt) * 0.2);
+          updateStatusPill();
+        } catch (runErr) {
+          console.warn('AI inference error:', runErr);
+          if (!aiForceSquare) {
+            aiForceSquare = true;
+          } else {
+            aiFailed = true;
+            aiStatusText = 'AI异常(已回退光学60fps)';
+            updateStatusPill();
+            break;
+          }
+        } finally {
+          if (inputTensor && inputTensor.dispose) { try { inputTensor.dispose(); } catch (_) {} }
+          if (outputTensor && outputTensor.dispose) { try { outputTensor.dispose(); } catch (_) {} }
+          aiRunning = false;
+        }
+
+        const elapsed = performance.now() - t0;
+        const paceMs = elapsed > 400
+          ? Math.min(400, Math.round(elapsed * 0.5))
+          : Math.max(45, Math.min(180, Math.round(elapsed * 0.35)));
+        await new Promise(r => setTimeout(r, paceMs));
+      }
+    }
+
+    loadSavedSettings();
+    initVideoSource();
+  </script>
+</body>
+</html>

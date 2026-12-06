@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- VR Headset Outer Frame -->
+    <path
+        android:fillColor="#00D2FF"
+        android:pathData="M24,38C24,33.58 27.58,30 32,30L76,30C80.42,30 84,33.58 84,38L84,64C84,68.42 80.42,72 76,72L63.5,72C60.8,72 58.3,70.4 57.1,67.9L55.6,64.8C54.9,63.3 53.1,63.3 52.4,64.8L50.9,67.9C49.7,70.4 47.2,72 44.5,72L32,72C27.58,72 24,68.42 24,64Z" />
+    <!-- Inner Visor -->
+    <path
+        android:fillColor="#0E1729"
+        android:pathData="M29,39C29,36.8 30.8,35 33,35L75,35C77.2,35 79,36.8 79,39L79,62C79,64.2 77.2,66 75,66L64.5,66C62.8,66 61.3,65 60.5,63.5L57.9,58.6C56.3,55.5 51.7,55.5 50.1,58.6L47.5,63.5C46.7,65 45.2,66 43.5,66L33,66C30.8,66 29,64.2 29,62Z" />
+    <!-- Left Eye Play Accent -->
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M36,44L47,50.5L36,57Z" />
+    <!-- Right Eye Play Accent -->
+    <path
+        android:fillColor="#27E08E"
+        android:pathData="M61,44L72,50.5L61,57Z" />
+</vector>
