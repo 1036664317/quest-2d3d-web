@@ -2,9 +2,9 @@ name: Build Quest 3D Browser APK
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "main", "master", "apk" ]
   pull_request:
-    branches: [ "main", "master" ]
+    branches: [ "main", "master", "apk" ]
   workflow_dispatch:
 
 jobs:
