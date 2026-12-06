@@ -63,7 +63,7 @@ class BrowserWebController {
   }
 
   fun rescanVideos() {
-    webView?.evaluateJavascript("window.__q3dScanDom && window.__q3dScanDom();", null)
+    webView?.evaluateJavascript(VideoSniffer.SNIFFER_INJECT_JS, null)
   }
 
   fun pauseAllVideos() {
@@ -92,25 +92,60 @@ private class SnifferJsBridge(
   ) {
     val rawUrl = url?.trim().orEmpty()
     if (rawUrl.isEmpty()) return
-    val match = VideoSniffer.classifyUrl(rawUrl, mime.orEmpty()) ?: return
     val pageUrl = getPageUrl()
     val headers = VideoSniffer.buildHeaders(
       requestUrl = rawUrl,
       pageUrl = pageUrl,
       userAgent = getUserAgent(),
     )
-    val video = VideoSniffer.createSniffedVideo(
-      url = rawUrl,
-      match = match,
-      pageTitle = title.orEmpty(),
-      pageUrl = pageUrl,
-      headers = headers,
-      width = width,
-      height = height,
-      durationSec = durationSec,
-      source = sourceTag ?: "dom",
-    )
-    mainHandler.post { onSniffed(video) }
+    val directMatch = VideoSniffer.classifyUrl(rawUrl, mime.orEmpty())
+    if (directMatch != null) {
+      val video = VideoSniffer.createSniffedVideo(
+        url = rawUrl,
+        match = directMatch,
+        pageTitle = title.orEmpty(),
+        pageUrl = pageUrl,
+        headers = headers,
+        width = width,
+        height = height,
+        durationSec = durationSec,
+        source = sourceTag ?: "dom",
+      )
+      mainHandler.post { onSniffed(video) }
+      return
+    }
+
+    if (sourceTag in setOf("video-el", "source-el", "media-src") &&
+      rawUrl.startsWith("http", ignoreCase = true)
+    ) {
+      val fallbackVideo = VideoSniffer.createSniffedVideo(
+        url = rawUrl,
+        match = VideoSniffer.VideoMatch(formatLabel = "VIDEO", mimeType = ""),
+        pageTitle = title.orEmpty(),
+        pageUrl = pageUrl,
+        headers = headers,
+        width = width,
+        height = height,
+        durationSec = durationSec,
+        source = sourceTag ?: "dom",
+      )
+      mainHandler.post { onSniffed(fallbackVideo) }
+
+      VideoSniffer.probeUrlAsync(rawUrl, headers) { resolvedUrl, probedMatch ->
+        val refined = VideoSniffer.createSniffedVideo(
+          url = resolvedUrl,
+          match = probedMatch,
+          pageTitle = title.orEmpty(),
+          pageUrl = pageUrl,
+          headers = headers,
+          width = width,
+          height = height,
+          durationSec = durationSec,
+          source = "probe",
+        )
+        mainHandler.post { onSniffed(refined) }
+      }
+    }
   }
 }
 
@@ -160,6 +195,7 @@ fun BrowserWebView(
 
         var currentPageUrl = ""
         var currentPageTitle = ""
+        var lastInjectTimeMs = 0L
         controller.currentUserAgent = settings.userAgentString
 
         val bridge = SnifferJsBridge(
@@ -194,8 +230,19 @@ fun BrowserWebView(
             val u = url.orEmpty()
             currentPageUrl = u
             onPageStarted(u)
+            lastInjectTimeMs = System.currentTimeMillis()
+            view?.evaluateJavascript(VideoSniffer.SNIFFER_INJECT_JS, null)
             if (view != null) {
               onNavigationStateChanged(view.canGoBack(), view.canGoForward())
+            }
+          }
+
+          override fun onLoadResource(view: WebView?, url: String?) {
+            super.onLoadResource(view, url)
+            val now = System.currentTimeMillis()
+            if (now - lastInjectTimeMs > 800L) {
+              lastInjectTimeMs = now
+              view?.evaluateJavascript(VideoSniffer.SNIFFER_INJECT_JS, null)
             }
           }
 
@@ -204,6 +251,7 @@ fun BrowserWebView(
             val u = url.orEmpty()
             if (u.isNotEmpty()) {
               currentPageUrl = u
+              lastInjectTimeMs = System.currentTimeMillis()
               view?.evaluateJavascript(VideoSniffer.SNIFFER_INJECT_JS, null)
             }
             if (view != null) {
@@ -216,6 +264,7 @@ fun BrowserWebView(
             currentPageUrl = u
             val t = view?.title?.trim().orEmpty()
             if (t.isNotEmpty()) currentPageTitle = t
+            lastInjectTimeMs = System.currentTimeMillis()
             view?.evaluateJavascript(VideoSniffer.SNIFFER_INJECT_JS, null)
             onPageFinished(
               u,
@@ -232,10 +281,12 @@ fun BrowserWebView(
             val req = request ?: return null
             val reqUrl = req.url?.toString().orEmpty()
             val reqHeaders = req.requestHeaders ?: emptyMap()
-            val accept = reqHeaders["Accept"].orEmpty()
+            val accept = reqHeaders.entries.firstOrNull { it.key.equals("Accept", ignoreCase = true) }?.value.orEmpty()
+            val secFetchDest = reqHeaders.entries.firstOrNull { it.key.equals("Sec-Fetch-Dest", ignoreCase = true) }?.value.orEmpty()
+            val pageUrl = currentPageUrl
+            val pageTitle = currentPageTitle
             val match = VideoSniffer.classifyUrl(reqUrl, accept)
             if (match != null) {
-              val pageUrl = currentPageUrl
               val headers = VideoSniffer.buildHeaders(
                 requestUrl = reqUrl,
                 requestHeaders = reqHeaders,
@@ -245,12 +296,57 @@ fun BrowserWebView(
               val video = VideoSniffer.createSniffedVideo(
                 url = reqUrl,
                 match = match,
-                pageTitle = currentPageTitle,
+                pageTitle = pageTitle,
                 pageUrl = pageUrl,
                 headers = headers,
                 source = "network",
               )
               mainHandler.post { onVideoSniffed(video) }
+            } else if (secFetchDest.equals("video", ignoreCase = true)) {
+              val headers = VideoSniffer.buildHeaders(
+                requestUrl = reqUrl,
+                requestHeaders = reqHeaders,
+                pageUrl = pageUrl,
+                userAgent = controller.currentUserAgent,
+              )
+              val fallbackVideo = VideoSniffer.createSniffedVideo(
+                url = reqUrl,
+                match = VideoSniffer.VideoMatch(formatLabel = "VIDEO", mimeType = ""),
+                pageTitle = pageTitle,
+                pageUrl = pageUrl,
+                headers = headers,
+                source = "network",
+              )
+              mainHandler.post { onVideoSniffed(fallbackVideo) }
+              VideoSniffer.probeUrlAsync(reqUrl, headers) { resolvedUrl, probedMatch ->
+                val refined = VideoSniffer.createSniffedVideo(
+                  url = resolvedUrl,
+                  match = probedMatch,
+                  pageTitle = pageTitle,
+                  pageUrl = pageUrl,
+                  headers = headers,
+                  source = "probe",
+                )
+                mainHandler.post { onVideoSniffed(refined) }
+              }
+            } else if (VideoSniffer.shouldProbeCandidate(reqUrl, req.method, req.isForMainFrame, reqHeaders)) {
+              val headers = VideoSniffer.buildHeaders(
+                requestUrl = reqUrl,
+                requestHeaders = reqHeaders,
+                pageUrl = pageUrl,
+                userAgent = controller.currentUserAgent,
+              )
+              VideoSniffer.probeUrlAsync(reqUrl, headers) { resolvedUrl, probedMatch ->
+                val video = VideoSniffer.createSniffedVideo(
+                  url = resolvedUrl,
+                  match = probedMatch,
+                  pageTitle = pageTitle,
+                  pageUrl = pageUrl,
+                  headers = headers,
+                  source = "probe",
+                )
+                mainHandler.post { onVideoSniffed(video) }
+              }
             }
             return null
           }

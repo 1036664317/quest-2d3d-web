@@ -520,7 +520,10 @@ object Vr3dHttpServer {
       val cleanFinalPath = finalUrl.substringBefore("?")
 
       if (!isHead && responseCode in 200..299 &&
-        (contentType.contains("mpegurl", ignoreCase = true) || cleanFinalPath.endsWith(".m3u8", ignoreCase = true))
+        (contentType.contains("mpegurl", ignoreCase = true) ||
+          streamData.mimeType.contains("mpegurl", ignoreCase = true) ||
+          cleanFinalPath.endsWith(".m3u8", ignoreCase = true) ||
+          cleanFinalPath.endsWith(".m3u", ignoreCase = true))
       ) {
         val rawPlaylist = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         val rewrittenPlaylist = rewriteM3u8Playlist(rawPlaylist, finalUrl, key)
@@ -607,7 +610,9 @@ object Vr3dHttpServer {
       val cleanSegPath = finalUrl.substringBefore("?")
 
       if (!isHead && responseCode in 200..299 &&
-        (contentType.contains("mpegurl", ignoreCase = true) || cleanSegPath.endsWith(".m3u8", ignoreCase = true))
+        (contentType.contains("mpegurl", ignoreCase = true) ||
+          cleanSegPath.endsWith(".m3u8", ignoreCase = true) ||
+          cleanSegPath.endsWith(".m3u", ignoreCase = true))
       ) {
         val rawPlaylist = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         val rewrittenPlaylist = rewriteM3u8Playlist(rawPlaylist, finalUrl, key)

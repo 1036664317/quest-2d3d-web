@@ -98,13 +98,17 @@ fun BrowserScreen(initialUrl: String? = null) {
     val existingIdx = sniffedVideos.indexOfFirst { it.url == candidate.url }
     if (existingIdx >= 0) {
       val prev = sniffedVideos[existingIdx]
+      val preferCandidateFormat =
+        (prev.formatLabel == "VIDEO" && candidate.formatLabel != "VIDEO") ||
+          candidate.mimeType.contains("mpegurl", ignoreCase = true)
       val merged = prev.copy(
         title = if (candidate.title.isNotBlank() && candidate.title != candidate.url) candidate.title else prev.title,
         width = maxOf(prev.width, candidate.width),
         height = maxOf(prev.height, candidate.height),
         durationSec = if (candidate.durationSec > 0.0) candidate.durationSec else prev.durationSec,
         headers = if (candidate.headers.size >= prev.headers.size) candidate.headers else prev.headers,
-        mimeType = candidate.mimeType.ifBlank { prev.mimeType },
+        formatLabel = if (preferCandidateFormat) candidate.formatLabel else prev.formatLabel,
+        mimeType = if (preferCandidateFormat) candidate.mimeType.ifBlank { prev.mimeType } else prev.mimeType.ifBlank { candidate.mimeType },
       )
       sniffedVideos[existingIdx] = merged
     } else {
@@ -447,7 +451,7 @@ fun BrowserScreen(initialUrl: String? = null) {
             isLoading = true
             loadProgress = 10
             if (url.startsWith("http")) {
-              if (url != currentUrl) {
+              if (url.trimEnd('/') != currentUrl.trimEnd('/')) {
                 sniffedVideos.clear()
               }
               currentUrl = url

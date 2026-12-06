@@ -252,13 +252,21 @@ class OpenXrCinemaActivity : ComponentActivity() {
         }
       }
 
+    val playUri = if (video.url.startsWith("data:", ignoreCase = true)) {
+      val port = Vr3dHttpServer.ensureStarted(applicationContext)
+      val key = Vr3dHttpServer.registerVideoHeaders(video.url, video.headers, video.mimeType)
+      "http://127.0.0.1:$port/video_stream_3D_SBS.mp4?key=$key"
+    } else {
+      video.url
+    }
+
     val dataSourceFactory = DefaultDataSource.Factory(applicationContext, httpFactory)
     val player = ExoPlayer.Builder(applicationContext)
       .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
       .build()
       .apply {
         val item = MediaItem.Builder()
-          .setUri(video.url)
+          .setUri(playUri)
           .apply {
             if (video.mimeType.isNotBlank()) setMimeType(video.mimeType)
           }
