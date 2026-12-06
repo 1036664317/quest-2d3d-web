@@ -21,7 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.ThreeDRotation
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -134,7 +134,7 @@ fun VideoSnifferSheet(
         ) {
           Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
-              imageVector = Icons.Default.ThreeDRotation,
+              imageVector = Icons.Default.ViewInAr,
               contentDescription = null,
               tint = Color(0xFF566882),
               modifier = Modifier.size(44.dp),

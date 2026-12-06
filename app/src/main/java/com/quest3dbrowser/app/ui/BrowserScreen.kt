@@ -32,7 +32,7 @@ import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.ThreeDRotation
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -384,7 +384,7 @@ fun BrowserScreen(initialUrl: String? = null) {
             horizontalArrangement = Arrangement.spacedBy(5.dp),
           ) {
             Icon(
-              imageVector = Icons.Default.ThreeDRotation,
+              imageVector = Icons.Default.ViewInAr,
               contentDescription = "3D 嗅探视频",
               tint = Color.White,
               modifier = Modifier.size(18.dp),
